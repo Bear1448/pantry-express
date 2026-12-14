@@ -39,6 +39,11 @@ Write `supabase/migrations/20261215000000_households_members.sql`:
   one household, ordered by `sort_order`. Grant execute to `anon` and `authenticated`. Never return emails
   or user ids.
 
+- Grants: the project was created with "Grant API access to new tables automatically" off, so write them
+  out. `authenticated` gets `select` on both tables and `update` only where the policies allow it;
+  `anon` and `authenticated` get `execute` on `sign_in_roster()`; `service_role` gets all on both tables
+  for the scripts. Revoke `execute` on the helper functions from `anon`.
+
 Write `supabase/tests/rls_test.sql`: two made-up households with one member each; as member A, selecting
 household B's members returns nothing and updating them changes nothing. It should run in the SQL editor
 inside a transaction that rolls back.

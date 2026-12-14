@@ -28,6 +28,9 @@ This repo is public on GitHub. Nothing personal or secret goes in it.
 
 1. Every table has `household_id`, and row-level security limits every read and write to the
    signed-in member's household (`my_household_id()`). No table goes live without RLS on.
+   The Supabase project doesn't grant API access to new tables automatically, so every migration
+   writes its own `grant` statements: only what `authenticated` (and `anon`, for the sign-in roster)
+   actually needs, plus `service_role` for the scripts.
 2. Any database change goes in a NEW migration file in `supabase/migrations/`. Never edit one that
    has been applied (`docs/STATUS.md` lists which are applied).
 3. All data access goes through typed helpers in `src/lib/`, never raw Supabase calls inside components.
