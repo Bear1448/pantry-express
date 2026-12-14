@@ -8,6 +8,7 @@ Read these before any work:
 
 - `docs/STATUS.md`: where the project is and what's next (read this first)
 - `docs/PLAN.md`: what the app does, the data model, and why
+- `docs/DESIGN.md`: the Market Fresh look (tokens, type, components); every screen follows it
 - the step's prompt in `prompts/`
 - `supabase/migrations/`: the database, every file in name order (once step 01 exists)
 
@@ -133,6 +134,8 @@ Write like a person leaving a note for future you, not like a generated file.
 - One build step per session, from `prompts/`, in order, on its own branch (`step-01-setup`, ...).
 - Builder and reviewer alternate between Claude Code and Codex. The reviewer follows `prompts/review.md`
   and doesn't edit files unless Jake asks.
+- Any step that adds or changes screens also gets a UI/UX review (`prompts/ui-review.md`) from the agent
+  that didn't build it, using `npm run shots` screenshots.
 - Agents don't commit, push or merge. At the end of a step, list what changed and suggest one to three
   small commits in the style above. Jake reads the diff, edits the messages, and commits.
 - A step is done when `npm run build` and `npm run test` pass, the screens work at 390 px,
