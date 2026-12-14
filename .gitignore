@@ -5,6 +5,7 @@ coverage/
 .vercel/
 supabase/.temp/
 *.log
+*.tsbuildinfo
 .DS_Store
 Thumbs.db
 
