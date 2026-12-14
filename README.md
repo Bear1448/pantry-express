@@ -9,7 +9,7 @@ Built by Jake, with help from Claude Code and Codex. Both agents follow the hous
 
 ## Status
 
-Planning is done and nothing is built yet. Progress, step by step, is in `docs/STATUS.md`.
+Progress, step by step, is in `docs/STATUS.md`.
 
 ## Stack
 
@@ -18,8 +18,6 @@ Planning is done and nothing is built yet. Progress, step by step, is in `docs/S
 - Hosted on Vercel; every push to `main` deploys
 
 ## Running it locally
-
-Works once step 01 is in.
 
 ```powershell
 npm install
