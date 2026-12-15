@@ -37,6 +37,9 @@ Small tests for the variants.
 `VITE_PIN_SUFFIX` when it loads. Give Vitest its own made-up values in `vite.config.ts` (`test.env`) so tests
 never read `.env.local`.
 
+Also in `scripts/members.mjs`: on Windows, `process.exit(1)` after a failed request crashes Node with
+`Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)`. Set `process.exitCode = 1` and return instead.
+
 ## 5. Screenshots for reviews
 
 `scripts/shots.mjs` and `npm run shots`: serve the built app with `vite preview`, open it in Playwright with
