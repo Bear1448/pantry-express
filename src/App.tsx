@@ -6,6 +6,8 @@ import { SignIn } from './screens/SignIn'
 import { ThisWeek } from './screens/ThisWeek'
 import { ShoppingList } from './screens/ShoppingList'
 import { Recipes } from './screens/Recipes'
+import { RecipeDetail } from './screens/RecipeDetail'
+import { RecipeForm } from './screens/RecipeForm'
 import { Pantry } from './screens/Pantry'
 import { Ask } from './screens/Ask'
 import { Settings } from './screens/Settings'
@@ -23,6 +25,9 @@ export function App() {
           <Route path="/week" element={<ThisWeek />} />
           <Route path="/list" element={<ShoppingList />} />
           <Route path="/recipes" element={<Recipes />} />
+          <Route path="/recipes/new" element={<RecipeForm />} />
+          <Route path="/recipes/:id" element={<RecipeDetail />} />
+          <Route path="/recipes/:id/edit" element={<RecipeForm />} />
           <Route path="/pantry" element={<Pantry />} />
           <Route path="/ask" element={<Ask />} />
           <Route path="/settings" element={<Settings />} />

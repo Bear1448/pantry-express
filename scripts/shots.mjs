@@ -52,7 +52,34 @@ const VIEWPORTS = [
   { width: 360, height: 640 },
 ]
 
+const RECIPE = {
+  id: 'recipe-1',
+  household_id: 'house-1',
+  title: 'Weeknight Tacos',
+  source: 'manual',
+  source_url: null,
+  servings: 4,
+  steps: ['Brown the beef', 'Warm the tortillas', 'Build your tacos'],
+  tags: ['mexican', 'quick'],
+  difficulty: 'easy',
+  makes_leftovers: true,
+  image_url: null,
+  notes: 'Riley likes extra lime.',
+  status: 'active',
+  created_by: 'member-sam',
+}
+
 async function mockSupabase(page, { pinSucceeds }) {
+  let recipes = [RECIPE]
+  let recipeIngredients = [
+    // "Ground beef" and "Flour tortillas" are real seed items (ids are their index in items.json as
+    // a string), so these show the scaled-amount path; the cheese line shows the raw-text-only path
+    // a pasted, unmatched line takes until Jake's ingredientLine parser lands.
+    { id: 'ri-1', recipe_id: 'recipe-1', sort_order: 0, raw_text: '1 lb ground beef', qty: 1, unit: 'lb', item_id: '43', note: null, optional: false },
+    { id: 'ri-2', recipe_id: 'recipe-1', sort_order: 1, raw_text: '8 flour tortillas', qty: 8, unit: null, item_id: '70', note: null, optional: false },
+    { id: 'ri-3', recipe_id: 'recipe-1', sort_order: 2, raw_text: '1 cup shredded cheese', qty: null, unit: null, item_id: null, note: null, optional: true },
+  ]
+  let ratings = []
   const stores = ['Safeway', 'Costco', 'Walmart Neighborhood Market'].map((name) => ({ id: name, name }))
   const categories = [
     { id: 'Produce', name: 'Produce', color: '#2E7D4A' },
@@ -116,6 +143,72 @@ async function mockSupabase(page, { pinSucceeds }) {
       aisles[n - 1].category_id = aisles[n].category_id
       aisles[n].category_id = first
       return route.fulfill({ status: 204 })
+    }
+    if (pathname.endsWith('/households')) {
+      return route.fulfill({ json: { default_headcount: 8 } })
+    }
+    if (pathname.endsWith('/recipes')) {
+      const id = searchParams.get('id')?.slice(3)
+      return route.fulfill({ json: id ? recipes.find((r) => r.id === id) : recipes })
+    }
+    if (pathname.endsWith('/recipe_ingredients')) {
+      const recipeId = searchParams.get('recipe_id')?.slice(3)
+      return route.fulfill({ json: recipeId ? recipeIngredients.filter((i) => i.recipe_id === recipeId) : recipeIngredients })
+    }
+    // save_recipe() saves the recipe and replaces its whole ingredient list in one RPC call
+    if (pathname.endsWith('/rpc/save_recipe')) {
+      const body = route.request().postDataJSON()
+      let recipe = body.p_id ? recipes.find((r) => r.id === body.p_id) : null
+      if (body.p_id && !recipe) return route.fulfill({ status: 404, json: { message: 'Recipe not found.' } })
+      const fields = {
+        title: body.p_title,
+        servings: body.p_servings,
+        difficulty: body.p_difficulty,
+        makes_leftovers: body.p_makes_leftovers,
+        tags: body.p_tags,
+        steps: body.p_steps,
+        notes: body.p_notes,
+      }
+      if (recipe) {
+        Object.assign(recipe, fields)
+      } else {
+        recipe = {
+          id: 'recipe-' + (recipes.length + 1),
+          household_id: 'house-1',
+          source: 'manual',
+          source_url: null,
+          image_url: null,
+          status: 'active',
+          created_by: 'member-sam',
+          ...fields,
+        }
+        recipes.push(recipe)
+      }
+      recipeIngredients = recipeIngredients.filter((i) => i.recipe_id !== recipe.id)
+      const lines = (body.p_lines ?? []).map((line, i) => ({
+        id: 'ri-' + (recipeIngredients.length + i + 1),
+        recipe_id: recipe.id,
+        sort_order: i,
+        ...line,
+      }))
+      recipeIngredients.push(...lines)
+      return route.fulfill({ json: recipe })
+    }
+    if (pathname.endsWith('/ratings')) {
+      const method = route.request().method()
+      const recipeId = searchParams.get('recipe_id')?.slice(3)
+      if (method === 'GET') {
+        return route.fulfill({ json: recipeId ? ratings.filter((r) => r.recipe_id === recipeId) : ratings })
+      }
+      if (method === 'POST') {
+        const fields = route.request().postDataJSON()
+        ratings = ratings.filter(
+          (r) => !(r.recipe_id === fields.recipe_id && r.member_id === fields.member_id && r.cooked_on === fields.cooked_on),
+        )
+        const rating = { id: 'rating-' + (ratings.length + 1), ...fields }
+        ratings.push(rating)
+        return route.fulfill({ json: rating })
+      }
     }
     if (pathname.endsWith('/items')) {
       const existing = (name) => items.find((i) => i.name.toLowerCase() === name.toLowerCase())
@@ -249,6 +342,46 @@ async function shootSignedInScreens(browser, base, viewport) {
   await save.click()
   await page.getByLabel('Search items').fill('fresh apple')
   await page.getByText('Apple', { exact: true }).waitFor()
+
+  await page.locator('nav').getByRole('link', { name: 'Recipes' }).click()
+  await page.getByRole('heading', { name: 'Recipes' }).waitFor()
+  await page.getByRole('link', { name: /Weeknight Tacos/ }).click()
+  await page.getByRole('heading', { name: 'Weeknight Tacos' }).waitFor()
+  // the heading renders before the ingredients list does (it's a separate loaded field), so
+  // wait for an actual ingredient — a resolved item name — before trusting the page is ready
+  await page.getByText('Ground beef').waitFor()
+  await shoot(page, '15-recipe', viewport)
+
+  await page.getByRole('button', { name: 'More servings' }).click()
+  await page.getByRole('button', { name: 'More servings' }).click()
+  await shoot(page, '16-recipe-scaled', viewport)
+
+  await page.getByPlaceholder('Add a note (optional)').fill('Great with extra lime')
+  await page.getByRole('button', { name: /Loved it/ }).click()
+  await page.getByText(/Thanks, we saved your rating for today/).waitFor()
+  await shoot(page, '17-recipe-rated', viewport)
+
+  await page.getByRole('link', { name: 'Edit recipe' }).click()
+  await page.getByRole('heading', { name: 'Edit recipe' }).waitFor()
+  // the full ingredient picker: existing lines with their matched (or unmatched) items shown
+  await page.getByText('1 lb ground beef', { exact: true }).waitFor()
+  await shoot(page, '18-edit-recipe', viewport)
+  await page.getByRole('link', { name: 'Recipe', exact: true }).click()
+  await page.getByRole('heading', { name: 'Weeknight Tacos' }).waitFor()
+
+  await page.locator('nav').getByRole('link', { name: 'Recipes' }).click()
+  await page.getByRole('link', { name: 'Add' }).click()
+  await page.getByRole('heading', { name: 'Add recipe' }).waitFor()
+  await page.getByLabel('Title', { exact: true }).fill('Sunday Pancakes')
+  await page.getByLabel(/Tags/).fill('breakfast')
+  await page.getByPlaceholder('2 cups chopped onion\n1 lb ground beef').fill('2 cups flour\n2 eggs')
+  await page.getByRole('button', { name: 'Add lines' }).click()
+  await page.getByLabel(/Steps/).fill('Mix batter\nCook on a griddle')
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await shoot(page, '19-add-recipe', viewport)
+  await page.getByRole('button', { name: 'Save recipe' }).click()
+  await page.getByRole('heading', { name: 'Sunday Pancakes' }).waitFor()
+  await shoot(page, '20-recipe-saved', viewport)
 
   await context.close()
 }

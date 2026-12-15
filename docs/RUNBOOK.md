@@ -61,6 +61,15 @@ node --env-file=.env.local scripts/seed-items.mjs
 
 The script skips existing names regardless of case and keeps edits to those items.
 
+### `20261215020000_recipes.sql`
+
+After the items and stores migration, paste all of `supabase/migrations/20261215020000_recipes.sql`
+into the Supabase SQL Editor and run it once. It creates `recipes`, `recipe_ingredients` and
+`ratings`, with RLS: anyone in the household can write a recipe or its ingredient lines (no
+cook/admin gate, unlike groceries), but a rating can only be written by the member it belongs to.
+
+Run all of `supabase/tests/recipes_rls_test.sql` in the SQL Editor. Check that it finishes without errors.
+
 ## Add the family
 
 Once the households migration is applied:
