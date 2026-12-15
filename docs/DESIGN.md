@@ -30,6 +30,38 @@ Bakery #B8741F, Frozen #2C7F8F, Pantry #8A6F4E, Household #7A4FB0. Store them on
 **Member colors** (avatars, white initial on top, all pass 4.5:1): #1E6B47, #3A72C4, #B85C1A, #7A4FB0,
 #C2412D, #2C7F8F. `scripts/members.mjs add` picks the next one by sort order unless `--color` is given.
 
+## Pop (v2): the current look
+
+Market Fresh turned up: every tab has its own color world, screens have real backgrounds, and the app talks to
+people by name. Where this section and the rest of the file disagree, this section wins.
+
+| Tab | Band color | Screen tint | Text on the band |
+| --- | --- | --- | --- |
+| This Week | Saffron #F4C552 | #FFF6DA | Ink |
+| List | Lime #B9E769 | #F0F8E1 | Ink |
+| Recipes | Coral #F26B4F | #FDEBE5 | Ink |
+| Pantry | Sky #8EC9F2 | #EAF5FD | Ink |
+| Ask | Lilac #C3B1FA | #F1ECFF | Ink |
+| Settings | Ink #18211C | #F6F4EE | White |
+
+New tokens: `--color-lime`, `--color-sky`, `--color-lilac`, `--color-coral`, and `--color-tint-week`,
+`-list`, `-recipes`, `-pantry`, `-ask`.
+
+**Aisle colors that carry white text** (these replace the earlier ones): Produce #2E7D4A, Meat #C2412D,
+Dairy #3A72C4, Bakery and Snacks #9A5F12, Pantry #8A6F4E, Household #7A4FB0, Frozen and Personal care #2C7F8F.
+
+- **Header band:** the tab color, 170 to 220 px tall, with that tab's original line doodles at 30% ink
+  opacity on the right. Content overlaps the band's bottom edge.
+- **This Week:** the Tonight card is filled in the cook's member color; day tiles are filled in each night's
+  cook color, the selected day ringed in ink; try-it nights sit on a lilac tint with a sparkle icon.
+- **Shop:** each aisle name is a full-width 34 px band in its aisle color with white text; checkboxes ring and
+  fill in the aisle color; a dark "All in the cart!" card with a few confetti shapes when a store is done.
+- **Pantry:** tiles tinted by section (staples saffron, spices coral, fridge blue, household lilac tints).
+- **Sign in:** name tiles are big cards in each member's color; the button says "Let's eat".
+- **Nav:** the active tab gets a 52 x 30 pill in its tab color behind the icon.
+- **Copy:** use names. "Hey Sam!", "Riley is cooking tonight", "Sam's try-it night · Riley helps".
+- Still no gradients, no drop shadows, no emoji; motion stays quick and rare.
+
 ## Type
 
 Self-host both fonts from `@fontsource` (Latin only) so the installed app works offline.
