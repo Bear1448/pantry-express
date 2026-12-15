@@ -23,7 +23,7 @@ function usageError(message) {
   console.error('  list')
   console.error('  reset-pin <Name> <NewPIN>')
   console.error('  set-role <Name> <admin|cook|helper>')
-  process.exit(1)
+  process.exitCode = 1
 }
 
 function checkPin(pin, role) {
@@ -226,7 +226,7 @@ async function main() {
     }
   } catch (err) {
     console.error('Failed:', err instanceof Error ? err.message : err)
-    process.exit(1)
+    process.exitCode = 1
   }
 }
 

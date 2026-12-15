@@ -16,8 +16,8 @@ export default defineConfig({
         name: 'Pantry Express',
         short_name: 'Pantry',
         description: "A family meal planner and shared shopping list",
-        theme_color: '#2F7D4F',
-        background_color: '#FBF8F2',
+        theme_color: '#1E6B47',
+        background_color: '#F6F4EE',
         display: 'standalone',
         start_url: '/',
         icons: [
@@ -39,5 +39,9 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     globals: true,
+    env: {
+      VITE_LOGIN_EMAIL: 'you@example.test',
+      VITE_PIN_SUFFIX: 'test-suffix',
+    },
   },
 })

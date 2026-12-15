@@ -63,8 +63,6 @@ function renderSignIn() {
 describe('SignIn', () => {
   beforeEach(() => {
     authStateCallbacks.length = 0
-    vi.stubEnv('VITE_LOGIN_EMAIL', 'you@example.test')
-    vi.stubEnv('VITE_PIN_SUFFIX', 'test-suffix')
   })
 
   it('shows name tiles from the roster', async () => {
