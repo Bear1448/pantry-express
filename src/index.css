@@ -26,15 +26,21 @@
   --color-tint-pantry: #eaf5fd;
   --color-tint-ask: #f1ecff;
 
-  /* aisle colors: list rows only, always beside the aisle name. Dark enough
-     for white text (Pop shows these as a full-width band, not just a dot). */
+  /* Keep these in sync with seed_stores. */
   --color-aisle-produce: #2e7d4a;
   --color-aisle-meat: #c2412d;
   --color-aisle-dairy: #3a72c4;
-  --color-aisle-bakery-snacks: #9a5f12;
-  --color-aisle-frozen-personal: #2c7f8f;
+  --color-aisle-bakery: #9a5f12;
+  --color-aisle-deli: #b3366f;
+  --color-aisle-frozen: #2c7f8f;
   --color-aisle-pantry: #8a6f4e;
+  --color-aisle-canned-goods: #b9e769;
+  --color-aisle-spices-baking: #f4c552;
+  --color-aisle-snacks: #f7a8c4;
+  --color-aisle-drinks: #8ec9f2;
   --color-aisle-household: #7a4fb0;
+  --color-aisle-personal-care: #c3b1fa;
+  --color-aisle-other: #5e6862;
 
   /* member avatar colors, in the order scripts/members.mjs assigns them */
   --color-member-1: #1e6b47;

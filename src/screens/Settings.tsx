@@ -1,4 +1,5 @@
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { BackIcon } from '../components/icons'
 import { supabase } from '../lib/supabase'
 import { useMe } from '../lib/me'
 import { Avatar } from '../components/Avatar'
@@ -29,9 +30,19 @@ export function Settings() {
           </div>
         </Card>
       )}
-      <p className="mb-4 text-[15px] text-ink-2">
-        Members, stores, staples and set meals are coming soon.
-      </p>
+      <Card className="mb-4 divide-y divide-line border border-line">
+        {['Stores', 'Items'].map(title => (
+          <Link key={title} to={title.toLowerCase()} className="flex items-center justify-between p-4">
+            <div>
+              <h2 className="font-display text-xl font-extrabold">{title}</h2>
+              <p className="text-sm text-ink-2">
+                {title === 'Stores' ? 'Our usual route through each store' : 'Groceries and weekly staples'}
+              </p>
+            </div>
+            <BackIcon className="size-5 rotate-180" />
+          </Link>
+        ))}
+      </Card>
       {cards.length > 0 && (
         <Card className="mb-4 border border-line px-4 py-4">
           <h2 className="font-display text-lg font-extrabold text-ink">Cards</h2>

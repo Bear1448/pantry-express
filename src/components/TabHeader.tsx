@@ -5,7 +5,7 @@ export type Tab = 'week' | 'list' | 'recipes' | 'pantry' | 'ask' | 'settings'
 
 interface TabHeaderProps {
   tab: Tab
-  meta?: string
+  meta?: ReactNode
   title: string
   right?: ReactNode
   // rendered below the band, pulled up to overlap its bottom edge; always above the

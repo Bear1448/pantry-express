@@ -11,7 +11,7 @@ const tabs = [
 
 export function BottomNav() {
   return (
-    <nav className="fixed inset-x-0 bottom-0 h-[76px] border-t border-line bg-card pb-[env(safe-area-inset-bottom)]">
+    <nav className="fixed inset-x-0 bottom-0 z-20 h-[76px] border-t border-line bg-card pb-[env(safe-area-inset-bottom)]">
       <ul className="flex h-full">
         {tabs.map(({ to, label, Icon, pill }) => (
           <li key={to} className="flex-1">

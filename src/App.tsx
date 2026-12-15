@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router'
+import { lazy, Suspense } from 'react'
 import { AppLayout } from './components/AppLayout'
 import { RequireAuth } from './components/RequireAuth'
 import { SignIn } from './screens/SignIn'
@@ -8,6 +9,9 @@ import { Recipes } from './screens/Recipes'
 import { Pantry } from './screens/Pantry'
 import { Ask } from './screens/Ask'
 import { Settings } from './screens/Settings'
+
+const Stores = lazy(() => import('./screens/Stores').then(({ Stores }) => ({ default: Stores })))
+const Items = lazy(() => import('./screens/Items').then(({ Items }) => ({ default: Items })))
 
 export function App() {
   return (
@@ -22,6 +26,8 @@ export function App() {
           <Route path="/pantry" element={<Pantry />} />
           <Route path="/ask" element={<Ask />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/settings/stores/:storeId?" element={<Suspense fallback={null}><Stores /></Suspense>} />
+          <Route path="/settings/items" element={<Suspense fallback={null}><Items /></Suspense>} />
         </Route>
       </Route>
     </Routes>

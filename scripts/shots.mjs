@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { build, preview } from 'vite'
+import seed from '../supabase/seed/items.json' with { type: 'json' }
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const shotsDir = path.join(root, 'shots')
@@ -52,6 +53,33 @@ const VIEWPORTS = [
 ]
 
 async function mockSupabase(page, { pinSucceeds }) {
+  const stores = ['Safeway', 'Costco', 'Walmart Neighborhood Market'].map((name) => ({ id: name, name }))
+  const categories = [
+    { id: 'Produce', name: 'Produce', color: '#2E7D4A' },
+    { id: 'Meat and seafood', name: 'Meat and seafood', color: '#C2412D' },
+    { id: 'Dairy and eggs', name: 'Dairy and eggs', color: '#3A72C4' },
+    { id: 'Bakery', name: 'Bakery', color: '#9A5F12' },
+    { id: 'Deli', name: 'Deli', color: '#B3366F' },
+    { id: 'Frozen', name: 'Frozen', color: '#2C7F8F' },
+    { id: 'Pantry', name: 'Pantry', color: '#8A6F4E' },
+    { id: 'Canned goods', name: 'Canned goods', color: '#B9E769' },
+    { id: 'Spices and baking', name: 'Spices and baking', color: '#F4C552' },
+    { id: 'Snacks', name: 'Snacks', color: '#F7A8C4' },
+    { id: 'Drinks', name: 'Drinks', color: '#8EC9F2' },
+    { id: 'Household', name: 'Household', color: '#7A4FB0' },
+    { id: 'Personal care', name: 'Personal care', color: '#C3B1FA' },
+    { id: 'Other', name: 'Other', color: '#5E6862' },
+  ]
+  const aisles = [1, 4, 5, 2, 7, 8, 9, 10, 11, 12, 13, 3, 6, 14].map((n, i) => ({
+    category_id: categories[n - 1].id,
+    sort_order: i + 1,
+  }))
+  const items = seed.map((row, i) => ({
+    ...row,
+    id: String(i),
+    category_id: row.category,
+    usual_store_id: null,
+  }))
   await page.route(`${FAKE_SUPABASE_URL}/**`, (route) => {
     const url = route.request().url()
     if (url.includes('/rest/v1/rpc/sign_in_roster')) {
@@ -77,6 +105,32 @@ async function mockSupabase(page, { pinSucceeds }) {
     if (url.includes('/rest/v1/members')) {
       return route.fulfill({ json: MEMBER_ROW })
     }
+    const { pathname, searchParams } = new URL(url)
+    if (pathname.endsWith('/stores')) return route.fulfill({ json: stores })
+    if (pathname.endsWith('/categories')) return route.fulfill({ json: categories })
+    if (pathname.endsWith('/store_aisles')) return route.fulfill({ json: aisles })
+    if (pathname.endsWith('/swap_aisles')) {
+      const { first_position: n, shop } = route.request().postDataJSON()
+      if (shop !== 'Costco') throw new Error('Wrong store')
+      const first = aisles[n - 1].category_id
+      aisles[n - 1].category_id = aisles[n].category_id
+      aisles[n].category_id = first
+      return route.fulfill({ status: 204 })
+    }
+    if (pathname.endsWith('/items')) {
+      const existing = (name) => items.find((i) => i.name.toLowerCase() === name.toLowerCase())
+      if (route.request().method() === 'GET') {
+        const key = searchParams.get('name_key')
+        return route.fulfill({ json: key ? existing(key.slice(3)) : items })
+      }
+      const fields = route.request().postDataJSON()
+      const id = searchParams.get('id')?.slice(3)
+      const conflict = existing(fields.name)
+      if (conflict && conflict.id !== id) return route.fulfill({ status: 409, json: { code: '23505' } })
+      const item = { ...fields, id: id ?? String(items.length) }
+      items[Number(item.id)] = item
+      return route.fulfill({ json: item })
+    }
     return route.fulfill({ json: {} })
   })
 }
@@ -88,7 +142,22 @@ async function typePin(page, digits) {
 }
 
 async function shoot(page, name, viewport) {
-  await page.screenshot({ path: path.join(shotsDir, `${name}-${viewport.width}x${viewport.height}.png`) })
+  if (Number(name.slice(0, 2)) >= 10) {
+    const fits = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <= innerWidth &&
+        document.elementFromPoint(innerWidth / 2, innerHeight - 38)?.closest('nav') !== null &&
+        [
+          ...document.querySelectorAll(
+            'main button, main a, main input:not([type=checkbox]), main select, main label:has(input[type=checkbox])',
+          ),
+        ].every((el) => el.offsetWidth >= 44 && el.offsetHeight >= 44),
+    )
+    if (!fits) throw new Error('Check layout and tap targets on ' + name)
+  }
+  await page.screenshot({
+    path: path.join(shotsDir, `${name}-${viewport.width}x${viewport.height}.png`),
+  })
 }
 
 async function shootSignInFlow(browser, base, viewport) {
@@ -143,6 +212,43 @@ async function shootSignedInScreens(browser, base, viewport) {
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('heading', { name: 'Settings' }).waitFor()
   await shoot(page, '09-settings', viewport)
+
+  await page.getByRole('link', { name: /^Stores/ }).click()
+  await page.getByText('Costco').waitFor()
+  await shoot(page, '10-stores', viewport)
+  await page.getByText('Costco').click()
+  await page.getByRole('button', { name: 'Move Bakery up' }).click()
+  await page.locator('ol li').first().getByText('Bakery').waitFor()
+  await shoot(page, '11-costco', viewport)
+  await page
+    .getByRole('button', { name: 'Move Snacks up' })
+    .evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await shoot(page, '11-costco-colors', viewport)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.getByRole('link', { name: 'Stores' }).click()
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('link', { name: /^Items/ }).click()
+  await page.getByText('Apple', { exact: true }).waitFor()
+  await shoot(page, '12-items', viewport)
+  await page.getByRole('button', { name: 'Add item' }).click()
+  await page.getByLabel('Name', { exact: true }).fill('Kiwi')
+  await page.getByLabel('Category').selectOption('Produce')
+  await page.getByLabel('Usual store').selectOption('Costco')
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await shoot(page, '13-add-item', viewport)
+  const save = page.getByRole('button', { name: 'Save item' })
+  await save.click()
+  await page.getByRole('button', { name: /Kiwi.*Costco/ }).click()
+  await page.getByLabel('Name', { exact: true }).fill('APPLE')
+  await save.click()
+  await page.getByRole('button', { name: 'Open Apple' }).scrollIntoViewIfNeeded()
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await shoot(page, '14-duplicate', viewport)
+  await page.getByRole('button', { name: 'Open Apple' }).click()
+  await page.getByLabel(/Aliases/).fill('Fresh apple')
+  await save.click()
+  await page.getByLabel('Search items').fill('fresh apple')
+  await page.getByText('Apple', { exact: true }).waitFor()
 
   await context.close()
 }
