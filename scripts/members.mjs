@@ -2,6 +2,7 @@
 //   node --env-file=.env.local scripts/members.mjs <command> ...
 // See docs/RUNBOOK.md for the full command list.
 import {
+  contrastWithWhite,
   isValidHexColor,
   isValidPin,
   loginEmail,
@@ -89,8 +90,13 @@ async function cmdAdd(args) {
     usageError(`Role must be one of: ${ROLES.join(', ')}.`)
   }
   checkPin(pin, role)
-  if (flags.color && !isValidHexColor(flags.color)) {
-    usageError('--color must be a hex color like #2F7D4F.')
+  if (flags.color) {
+    if (!isValidHexColor(flags.color)) {
+      usageError('--color must be a hex color like #2F7D4F.')
+    }
+    if (contrastWithWhite(flags.color) < 4.5) {
+      usageError(`--color ${flags.color} is too pale: white text on it would fail 4.5:1 contrast. Pick a darker color.`)
+    }
   }
 
   const loginEmailBase = requiredEnv('VITE_LOGIN_EMAIL')

@@ -63,3 +63,21 @@ export function isValidHexColor(color) {
 export function paletteColor(sortOrder) {
   return MEMBER_COLOR_PALETTE[sortOrder % MEMBER_COLOR_PALETTE.length]
 }
+
+function channelLuminance(value) {
+  const c = value / 255
+  return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+}
+
+function relativeLuminance(hex) {
+  const r = parseInt(hex.slice(1, 3), 16)
+  const g = parseInt(hex.slice(3, 5), 16)
+  const b = parseInt(hex.slice(5, 7), 16)
+  return 0.2126 * channelLuminance(r) + 0.7152 * channelLuminance(g) + 0.0722 * channelLuminance(b)
+}
+
+// WCAG 2.1 contrast ratio between this color and white text on top of it. Also lives
+// in src/lib/memberColor.ts; memberColor.test.ts checks the two agree.
+export function contrastWithWhite(hex) {
+  return 1.05 / (relativeLuminance(hex) + 0.05)
+}

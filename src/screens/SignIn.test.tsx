@@ -78,7 +78,7 @@ describe('SignIn', () => {
     for (const digit of ['1', '2', '3', '4']) {
       await user.click(screen.getByRole('button', { name: digit }))
     }
-    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await user.click(screen.getByRole('button', { name: "Let's eat" }))
 
     expect(await screen.findByText('This Week')).toBeInTheDocument()
   })
