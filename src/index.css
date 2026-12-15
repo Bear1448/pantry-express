@@ -15,12 +15,24 @@
   --color-line: #e4dfd3;
   --color-done: #efede6;
 
-  /* aisle colors: list rows only, always beside the aisle name */
-  --color-aisle-produce: #3e9b5c;
+  /* Pop: tab band colors, each with its own screen tint */
+  --color-lime: #b9e769;
+  --color-sky: #8ec9f2;
+  --color-lilac: #c3b1fa;
+  --color-coral: #f26b4f;
+  --color-tint-week: #fff6da;
+  --color-tint-list: #f0f8e1;
+  --color-tint-recipes: #fdebe5;
+  --color-tint-pantry: #eaf5fd;
+  --color-tint-ask: #f1ecff;
+
+  /* aisle colors: list rows only, always beside the aisle name. Dark enough
+     for white text (Pop shows these as a full-width band, not just a dot). */
+  --color-aisle-produce: #2e7d4a;
   --color-aisle-meat: #c2412d;
   --color-aisle-dairy: #3a72c4;
-  --color-aisle-bakery: #b8741f;
-  --color-aisle-frozen: #2c7f8f;
+  --color-aisle-bakery-snacks: #9a5f12;
+  --color-aisle-frozen-personal: #2c7f8f;
   --color-aisle-pantry: #8a6f4e;
   --color-aisle-household: #7a4fb0;
 
