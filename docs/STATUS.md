@@ -1,12 +1,12 @@
 # Status
 
-Step 01b is built. **Next: step 01c, the Pop pass** (brighter colors, then step 02).
+Step 01c is built. **Next: step 02, items and stores.**
 
 | Step | What | Status |
 | --- | --- | --- |
 | 01 | Setup: app shell, PWA, Supabase, PIN sign-in, deploy | **Done** |
 | 01b | Design pass: Market Fresh look, fonts, base components, `npm run shots` | **Done** |
-| 01c | Pop pass: tab colors, backgrounds, friendlier copy | Next |
+| 01c | Pop pass: tab colors, backgrounds, friendlier copy | **Done** |
 | 02 | Items and stores | To do |
 | 03 | Recipe box (Jake: ingredient line parser) | To do |
 | 04 | Import from a link (Jake: JSON-LD reader) | To do |

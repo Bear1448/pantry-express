@@ -1,5 +1,11 @@
 import { PlaceholderScreen } from '../components/PlaceholderScreen'
 
 export function ShoppingList() {
-  return <PlaceholderScreen title="List" note="The shared shopping list is built in step 06." />
+  return (
+    <PlaceholderScreen
+      tab="list"
+      title="List"
+      note="Plan your dinners and we'll build the shopping list."
+    />
+  )
 }

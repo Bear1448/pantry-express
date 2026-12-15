@@ -105,7 +105,7 @@ async function shootSignInFlow(browser, base, viewport) {
   await shoot(page, '02-signin-pin', viewport)
 
   await typePin(page, ['1', '2', '3', '4'])
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: "Let's eat" }).click()
   await page.getByText("didn't work").waitFor()
   await shoot(page, '03-signin-wrong-pin', viewport)
 
@@ -120,13 +120,29 @@ async function shootSignedInScreens(browser, base, viewport) {
   await page.goto(`${base}signin`)
   await page.getByRole('button', { name: 'Sam' }).click()
   await typePin(page, ['1', '2', '3', '4'])
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: "Let's eat" }).click()
   await page.waitForURL('**/week')
   await shoot(page, '04-week', viewport)
 
+  await page.getByRole('link', { name: 'List' }).click()
+  await page.getByRole('heading', { name: 'List' }).waitFor()
+  await shoot(page, '05-list', viewport)
+
+  await page.getByRole('link', { name: 'Recipes' }).click()
+  await page.getByRole('heading', { name: 'Recipes' }).waitFor()
+  await shoot(page, '06-recipes', viewport)
+
+  await page.getByRole('link', { name: 'Pantry' }).click()
+  await page.getByRole('heading', { name: 'Pantry' }).waitFor()
+  await shoot(page, '07-pantry', viewport)
+
+  await page.getByRole('link', { name: 'Ask' }).click()
+  await page.getByRole('heading', { name: 'Ask' }).waitFor()
+  await shoot(page, '08-ask', viewport)
+
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('heading', { name: 'Settings' }).waitFor()
-  await shoot(page, '05-settings', viewport)
+  await shoot(page, '09-settings', viewport)
 
   await context.close()
 }
