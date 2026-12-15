@@ -1,6 +1,10 @@
 import { useNavigate } from 'react-router'
 import { supabase } from '../lib/supabase'
 import { useMe } from '../lib/me'
+import { Avatar } from '../components/Avatar'
+import { Button } from '../components/Button'
+import { Card } from '../components/Card'
+import { ScreenHeader } from '../components/ScreenHeader'
 
 export function Settings() {
   const me = useMe()
@@ -13,22 +17,22 @@ export function Settings() {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold">Settings</h1>
+      <ScreenHeader title="Settings" />
       {me.status === 'signed-in' && (
-        <p className="mt-2 text-ink/70">
-          Signed in as <span className="font-medium text-ink">{me.me.displayName}</span>
-        </p>
+        <Card className="mb-4 flex items-center gap-3 border border-line px-4 py-4">
+          <Avatar name={me.me.displayName} color={me.me.color} size="lg" />
+          <div>
+            <p className="text-[13px] font-medium text-ink-2">Signed in as</p>
+            <p className="font-display text-xl font-extrabold text-ink">{me.me.displayName}</p>
+          </div>
+        </Card>
       )}
-      <p className="mt-4 text-ink/70">
+      <p className="mb-4 text-[15px] text-ink-2">
         Members, stores, staples and set meals are built in step 02.
       </p>
-      <button
-        type="button"
-        onClick={() => void handleSignOut()}
-        className="mt-6 min-h-11 rounded-lg border border-tomato px-4 font-medium text-tomato"
-      >
+      <Button variant="secondary" onClick={() => void handleSignOut()}>
         Sign out
-      </button>
+      </Button>
     </div>
   )
 }
