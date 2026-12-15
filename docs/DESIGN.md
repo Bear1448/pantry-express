@@ -24,8 +24,7 @@ Put these in `src/index.css` under `@theme` and use the names, never raw hex in 
 | `--color-line` | #E4DFD3 | Borders, nav top line |
 | `--color-done` | #EFEDE6 | Checked list rows |
 
-**Aisle colors** (list only, always beside the aisle name): Produce #3E9B5C, Meat #C2412D, Dairy #3A72C4,
-Bakery #B8741F, Frozen #2C7F8F, Pantry #8A6F4E, Household #7A4FB0. Store them on `categories.color`.
+Store aisle colors on `categories.color`. See the Pop palette below.
 
 **Member colors** (avatars, white initial on top, all pass 4.5:1): #1E6B47, #3A72C4, #B85C1A, #7A4FB0,
 #C2412D, #2C7F8F. `scripts/members.mjs add` picks the next one by sort order unless `--color` is given.
@@ -47,14 +46,33 @@ people by name. Where this section and the rest of the file disagree, this secti
 New tokens: `--color-lime`, `--color-sky`, `--color-lilac`, `--color-coral`, and `--color-tint-week`,
 `-list`, `-recipes`, `-pantry`, `-ask`.
 
-**Aisle colors that carry white text** (these replace the earlier ones): Produce #2E7D4A, Meat #C2412D,
-Dairy #3A72C4, Bakery and Snacks #9A5F12, Pantry #8A6F4E, Household #7A4FB0, Frozen and Personal care #2C7F8F.
+**Aisle colors**
+
+Keep the background unchanged. Use white (#FFFFFF) when its contrast against the band is at least
+4.5:1. Otherwise use ink (#18211C). Apply the same rule to labels, counts, arrows and check marks.
+
+| Category | Band | Text and icons |
+| --- | --- | --- |
+| Produce | #2E7D4A | White |
+| Meat and seafood | #C2412D | White |
+| Dairy and eggs | #3A72C4 | White |
+| Bakery | #9A5F12 | White |
+| Deli | #B3366F | White |
+| Frozen | #2C7F8F | White |
+| Pantry | #8A6F4E | White |
+| Canned goods | #B9E769 | Ink |
+| Spices and baking | #F4C552 | Ink |
+| Snacks | #F7A8C4 | Ink |
+| Drinks | #8EC9F2 | Ink |
+| Household | #7A4FB0 | White |
+| Personal care | #C3B1FA | Ink |
+| Other | #5E6862 | White |
 
 - **Header band:** the tab color, 170 to 220 px tall, with that tab's original line doodles at 30% ink
   opacity on the right. Content overlaps the band's bottom edge.
 - **This Week:** the Tonight card is filled in the cook's member color; day tiles are filled in each night's
   cook color, the selected day ringed in ink; try-it nights sit on a lilac tint with a sparkle icon.
-- **Shop:** each aisle name is a full-width 34 px band in its aisle color with white text; checkboxes ring and
+- **Shop:** each aisle name is a full-width 34 px band in its aisle color. Checkboxes ring and
   fill in the aisle color; a dark "All in the cart!" card with a few confetti shapes when a store is done.
 - **Pantry:** tiles tinted by section (staples saffron, spices coral, fridge blue, household lilac tints).
 - **Sign in:** name tiles are big cards in each member's color; the button says "Let's eat".
@@ -96,7 +114,7 @@ Self-host both fonts from `@fontsource` (Latin only) so the installed app works 
 | Tags | 11 px caps, radius 8: SET MEAL (basil tint), TRY-IT (saffron), AI DRAFT (saffron) |
 | Store tabs | Segmented control on a #E9E5DA track; selected = ink with a saffron count |
 | Progress | "6 of 18 in the cart" in Bricolage, a 10 px basil bar |
-| Shop row | 56 px; 28 px round checkbox (basil with a white check when done); name 17/600; "for Fajitas, Tacos" under it; quantity pill on the right. Done rows sink to the bottom of their aisle, gray and struck through |
+| Shop row | 56 px, 28 px round checkbox with an aisle-colored fill and contrasting check when done, name 17/600, "for Fajitas, Tacos" under it, quantity pill on the right. Done rows sink to the bottom of their aisle, gray and struck through |
 | Pantry tile | 2-column grid; tap cycles Have → Low → Out; each state has a tint, an icon and a word, never color alone |
 | Ask job card | 2x2 grid; selected = basil. Then numbered steps: copy prompt (saffron), paste answer, check |
 | Sign in | Basil header with the basket illustration and the stacked "Pantry Express" wordmark; a paper sheet with "Who's here?" name tiles (avatar + name); PIN screen with a big avatar, six dots and a 56 px keypad |

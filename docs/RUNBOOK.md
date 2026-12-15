@@ -37,18 +37,33 @@ Migrations are plain SQL in `supabase/migrations/`, in filename order. For a new
 
 1. Open the Supabase dashboard → SQL Editor.
 2. Paste the whole migration file and run it.
-3. Paste `supabase/tests/rls_test.sql` and run it. It rolls back on its own; look for
-   `NOTICE: RLS isolation test passed.` and no errors.
+3. Run the matching RLS test below. Each test rolls back its fixtures.
 4. Update the "Applied migrations" table in `docs/STATUS.md`.
 
 ### `20261215000000_households_members.sql`
 
 Creates `households` and `members`, the `my_household_id()` / `is_admin()` / `sign_in_roster()`
-functions, RLS policies, and grants. Run it once, then the RLS test above.
+functions, RLS policies, and grants. Run it once, then run `supabase/tests/rls_test.sql`.
+Look for `NOTICE: RLS isolation test passed.` and no errors.
+
+### `20261215010000_items_and_stores.sql`
+
+After the households migration, paste all of `supabase/migrations/20261215010000_items_and_stores.sql`
+into the Supabase SQL Editor and run it once. It creates the grocery tables and sets up 14 categories,
+three stores and their aisle orders for each existing and future household.
+
+Run all of `supabase/tests/items_rls_test.sql` in the SQL Editor. Check that it finishes without errors.
+Once the test passes and exactly one household exists, seed its groceries from the repo root.
+
+```powershell
+node --env-file=.env.local scripts/seed-items.mjs
+```
+
+The script skips existing names regardless of case and keeps edits to those items.
 
 ## Add the family
 
-Once the migration above is applied:
+Once the households migration is applied:
 
 ```powershell
 node --env-file=.env.local scripts/members.mjs init "Our House"
