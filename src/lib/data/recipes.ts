@@ -19,6 +19,7 @@ export type Recipe = RecipeFields & {
   source: RecipeSource
   source_url: string | null
   image_url: string | null
+  total_minutes: number | null
   status: RecipeStatus
   created_by: string | null
 }
@@ -43,7 +44,7 @@ export interface Rating {
 }
 
 const recipeColumns =
-  'id,title,servings,difficulty,makes_leftovers,tags,steps,notes,source,source_url,image_url,status,created_by'
+  'id,title,servings,difficulty,makes_leftovers,tags,steps,notes,source,source_url,image_url,total_minutes,status,created_by'
 const ingredientColumns = 'id,recipe_id,sort_order,raw_text,qty,unit,item_id,note,optional'
 const ratingColumns = 'id,recipe_id,member_id,score,note,cooked_on'
 
@@ -110,12 +111,20 @@ export async function loadRecipePage(id: string, household_id: string) {
   return { recipe, ingredients, ratings, items, headcount }
 }
 
-// Saves the recipe and replaces its whole ingredient list in one call (see save_recipe() in
+// Saves the recipe and replaces its whole ingredient list in one call (see save_recipe_with_items() in
 // the migration): household and created_by come from the session, never from the client.
-export async function saveRecipe(fields: RecipeFields, lines: RecipeIngredientFields[], id?: string) {
+export async function saveRecipe(
+  fields: RecipeFields,
+  lines: (RecipeIngredientFields & { new_item?: { name: string; category_id: string } })[],
+  id?: string,
+  imported?: { sourceUrl: string; imageUrl: string | null; totalMinutes: number | null },
+) {
   const { data } = await supabase
-    .rpc('save_recipe', {
+    .rpc('save_recipe_with_items', {
       p_id: id ?? null,
+      p_source_url: imported?.sourceUrl ?? null,
+      p_image_url: imported?.imageUrl ?? null,
+      p_total_minutes: imported?.totalMinutes ?? null,
       p_title: fields.title,
       p_servings: fields.servings,
       p_difficulty: fields.difficulty,

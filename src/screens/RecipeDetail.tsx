@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Card } from '../components/Card'
+import { RecipeThumbnail } from '../components/RecipeThumbnail'
 import { Tag } from '../components/Tag'
 import { Button } from '../components/Button'
 import { HeaderAvatarButton } from '../components/HeaderAvatarButton'
@@ -69,10 +70,18 @@ function RecipeBody({
           <h2 className="font-display text-[22px] font-extrabold leading-tight [overflow-wrap:anywhere]">
             {recipe.title}
           </h2>
+          <RecipeThumbnail url={recipe.image_url} />
           {recipe.source === 'ai' && recipe.status === 'draft' && <Tag variant="ai-draft" className="shrink-0" />}
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
           <span className="rounded-lg bg-paper px-2 py-1 font-semibold capitalize">{recipe.difficulty}</span>
+          {recipe.total_minutes && (
+            <span className="rounded-lg bg-paper px-2 py-1 font-semibold">{recipe.total_minutes} min</span>
+          )}
+          {recipe.source_url && /^https?:\/\//.test(recipe.source_url) && (
+            <a className="inline-flex min-h-11 items-center font-semibold text-basil underline"
+              href={recipe.source_url} target="_blank" rel="noopener noreferrer">Original recipe</a>
+          )}
           {recipe.makes_leftovers && <span>Makes leftovers</span>}
           {recipe.tags.map((t) => (
             <span key={t} className="rounded-lg bg-paper px-2 py-1">
@@ -187,7 +196,7 @@ function IngredientRow({
       ) : (
         <span className="italic text-ink-2">{ing.raw_text}</span>
       )}
-      {ing.note && <span className="text-ink-2"> ({ing.note})</span>}
+      {amount && ing.note && <span className="text-ink-2"> ({ing.note})</span>}
       {ing.optional && <span className="ml-2 text-[13px] text-ink-2">optional</span>}
     </li>
   )
