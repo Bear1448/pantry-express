@@ -43,9 +43,18 @@ const MEMBER_ROW = {
   id: 'member-sam',
   household_id: 'house-1',
   display_name: 'Sam',
-  role: 'cook',
+  role: 'admin',
   color: '#1E6B47',
 }
+
+// the household roster This Week and Settings -> Members read; sign-in only ever uses ROSTER
+// above (Jamie, a teen with try-it nights, never needs to appear there). Sam's an admin so the
+// screenshots also cover Settings -> Members, which only admins see.
+const MEMBERS = [
+  { id: 'member-sam', display_name: 'Sam', color: '#1E6B47', role: 'admin', tries_cooking: false },
+  { id: 'member-riley', display_name: 'Riley', color: '#3A72C4', role: 'cook', tries_cooking: false },
+  { id: 'member-jamie', display_name: 'Jamie', color: '#B85C1A', role: 'helper', tries_cooking: true },
+]
 
 const VIEWPORTS = [
   { width: 390, height: 844 },
@@ -70,6 +79,9 @@ const RECIPE = {
 }
 
 async function mockSupabase(page, { pinSucceeds }) {
+  let members = MEMBERS.map((m) => ({ ...m }))
+  let setMeals = [{ id: 'set-meal-1', weekday: 2, label: 'Taco Tuesday', recipe_ids: ['recipe-1'], active: true }]
+  let planEntries = []
   let recipes = [RECIPE]
   let recipeIngredients = [
     // "Ground beef" and "Flour tortillas" are real seed items (ids are their index in items.json as
@@ -109,6 +121,7 @@ async function mockSupabase(page, { pinSucceeds }) {
   }))
   await page.route(`${FAKE_SUPABASE_URL}/**`, (route) => {
     const url = route.request().url()
+    const { pathname, searchParams } = new URL(url)
     if (url.includes('/rest/v1/rpc/sign_in_roster')) {
       return route.fulfill({ json: ROSTER })
     }
@@ -129,10 +142,17 @@ async function mockSupabase(page, { pinSucceeds }) {
         json: { error: 'invalid_grant', error_description: 'Invalid login credentials' },
       })
     }
-    if (url.includes('/rest/v1/members')) {
-      return route.fulfill({ json: MEMBER_ROW })
+    if (pathname.endsWith('/members')) {
+      // me.tsx looks up its own row by user_id; This Week and Settings -> Members list everyone
+      if (searchParams.has('user_id')) return route.fulfill({ json: MEMBER_ROW })
+      if (route.request().method() === 'PATCH') {
+        const id = searchParams.get('id')?.slice(3)
+        const member = members.find((m) => m.id === id)
+        Object.assign(member, route.request().postDataJSON())
+        return route.fulfill({ json: member })
+      }
+      return route.fulfill({ json: members })
     }
-    const { pathname, searchParams } = new URL(url)
     if (pathname.endsWith('/stores')) return route.fulfill({ json: stores })
     if (pathname.endsWith('/categories')) return route.fulfill({ json: categories })
     if (pathname.endsWith('/store_aisles')) return route.fulfill({ json: aisles })
@@ -148,8 +168,22 @@ async function mockSupabase(page, { pinSucceeds }) {
       return route.fulfill({ json: { default_headcount: 8 } })
     }
     if (pathname.endsWith('/recipes')) {
-      const id = searchParams.get('id')?.slice(3)
-      return route.fulfill({ json: id ? recipes.find((r) => r.id === id) : recipes })
+      const idParam = searchParams.get('id')
+      if (idParam?.startsWith('eq.')) {
+        return route.fulfill({ json: recipes.find((r) => r.id === idParam.slice(3)) })
+      }
+      let rows = recipes
+      if (idParam?.startsWith('in.')) {
+        const ids = idParam.slice(4, -1).split(',')
+        rows = rows.filter((r) => ids.includes(r.id))
+      }
+      const statusParam = searchParams.get('status')
+      if (statusParam?.startsWith('eq.')) rows = rows.filter((r) => r.status === statusParam.slice(3))
+      if (statusParam?.startsWith('in.')) {
+        const statuses = statusParam.slice(4, -1).split(',')
+        rows = rows.filter((r) => statuses.includes(r.status))
+      }
+      return route.fulfill({ json: rows })
     }
     if (pathname.endsWith('/recipe_ingredients')) {
       const recipeId = searchParams.get('recipe_id')?.slice(3)
@@ -234,6 +268,62 @@ async function mockSupabase(page, { pinSucceeds }) {
       items[Number(item.id)] = item
       return route.fulfill({ json: item })
     }
+    if (pathname.endsWith('/set_meals')) {
+      const method = route.request().method()
+      if (method === 'GET') return route.fulfill({ json: setMeals })
+      const id = searchParams.get('id')?.slice(3)
+      if (method === 'PATCH') {
+        const meal = setMeals.find((m) => m.id === id)
+        Object.assign(meal, route.request().postDataJSON())
+        return route.fulfill({ json: meal })
+      }
+      const meal = { id: 'set-meal-' + (setMeals.length + 1), ...route.request().postDataJSON() }
+      setMeals.push(meal)
+      return route.fulfill({ json: meal })
+    }
+    if (pathname.endsWith('/plan_entries')) {
+      const method = route.request().method()
+      if (method === 'GET') {
+        let rows = planEntries
+        const recipeFilter = searchParams.get('recipe_id')
+        if (recipeFilter?.startsWith('in.')) {
+          const ids = recipeFilter.slice(4, -1).split(',')
+          rows = rows.filter((r) => ids.includes(r.recipe_id))
+        }
+        const kindFilter = searchParams.get('kind')
+        if (kindFilter?.startsWith('eq.')) rows = rows.filter((r) => r.kind === kindFilter.slice(3))
+        const dateFilter = searchParams.get('date')
+        if (dateFilter?.startsWith('lt.')) rows = rows.filter((r) => r.date < dateFilter.slice(3))
+        if (searchParams.get('cooked_at') === 'not.is.null') rows = rows.filter((r) => r.cooked_at != null)
+        const weekFilter = searchParams.get('week_start')
+        if (weekFilter?.startsWith('eq.')) rows = rows.filter((r) => r.week_start === weekFilter.slice(3))
+        return route.fulfill({ json: rows })
+      }
+      if (method === 'PATCH') {
+        const id = searchParams.get('id')?.slice(3)
+        const entry = planEntries.find((e) => e.id === id)
+        Object.assign(entry, route.request().postDataJSON())
+        return route.fulfill({ json: entry })
+      }
+      // the ensureWeek() upsert: insert the rows that don't already exist (household, date, slot)
+      const incoming = route.request().postDataJSON()
+      for (const row of incoming) {
+        if (planEntries.some((e) => e.household_id === row.household_id && e.date === row.date)) continue
+        planEntries.push({
+          id: 'entry-' + (planEntries.length + 1),
+          slot: 'dinner',
+          kind: null,
+          recipe_id: null,
+          cook_id: null,
+          try_it: false,
+          backup_cook_id: null,
+          cooked_at: null,
+          headcount: 8,
+          ...row,
+        })
+      }
+      return route.fulfill({ status: 201, json: [] })
+    }
     return route.fulfill({ json: {} })
   })
 }
@@ -294,7 +384,52 @@ async function shootSignedInScreens(browser, base, viewport) {
   await typePin(page, ['1', '2', '3', '4'])
   await page.getByRole('button', { name: "Let's eat" }).click()
   await page.waitForURL('**/week')
+  await page.getByText('Week of').waitFor()
   await shoot(page, '04-week', viewport)
+
+  // Sunday starts blank; plan it by hand: pick a recipe, a cook, and bump the headcount
+  const sunday = page.locator('li').filter({ hasText: 'Sun' })
+  await sunday.getByText('Sun', { exact: true }).click()
+  await page.getByRole('button', { name: 'Recipe', exact: true }).click()
+  // the day sheet's own selects, in the order they render: Recipe, then Cook (then Backup
+  // cook once try-it is on) -- getByLabel can't tell "Cook" from "Backup cook" apart here
+  await page.locator('select').nth(0).selectOption({ label: 'Weeknight Tacos' })
+  await page.locator('select').nth(1).selectOption({ label: 'Sam' })
+  await page.getByRole('button', { name: 'More people' }).click()
+  await shoot(page, '04a-week-day-sheet', viewport)
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByText('Sam is cooking').first().waitFor()
+  await shoot(page, '04b-week-day-saved', viewport)
+
+  // marking it cooked, as the night's own cook, offers to turn tomorrow into leftovers
+  // (Weeknight Tacos makes_leftovers) since Monday is still unplanned
+  await sunday.getByText('Sun', { exact: true }).click()
+  await sunday.getByRole('button', { name: 'Mark cooked' }).click()
+  const offer = page.getByText('Turn tonight into a leftovers night?')
+  await offer.waitFor()
+  await offer.scrollIntoViewIfNeeded()
+  await shoot(page, '04c-week-leftover-offer', viewport)
+  await sunday.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('button', { name: 'Yes', exact: true }).click()
+  await page.getByText('Leftovers').first().waitFor()
+  await shoot(page, '04d-week-leftover-accepted', viewport)
+
+  // Tuesday already has Weeknight Tacos from the Taco Tuesday set meal; turn it into Jamie's
+  // try-it night with Sam backing her up
+  await page.getByText('Tue', { exact: true }).click()
+  await page.getByText('Try-it night').click()
+  await page.locator('select').nth(1).selectOption({ label: 'Jamie' })
+  await page.locator('select').nth(2).selectOption({ label: 'Sam' })
+  await shoot(page, '04e-week-tryit-sheet', viewport)
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByText("Jamie's try-it night · Sam helps").waitFor()
+  await shoot(page, '04f-week-tryit-saved', viewport)
+
+  // My nights: Sam cooks Sunday and backs Jamie up Tuesday, so both still show
+  await page.getByRole('button', { name: 'My nights', exact: true }).click()
+  await page.getByText("Jamie's try-it night · Sam helps").waitFor()
+  await shoot(page, '04g-week-my-nights', viewport)
+  await page.getByRole('button', { name: 'My nights', exact: true }).click()
 
   await page.getByRole('link', { name: 'List' }).click()
   await page.getByRole('heading', { name: 'List' }).waitFor()
@@ -315,6 +450,23 @@ async function shootSignedInScreens(browser, base, viewport) {
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('heading', { name: 'Settings' }).waitFor()
   await shoot(page, '09-settings', viewport)
+
+  // the page title is an h1; the row we clicked also has an h2 with the same words, and a
+  // client-side transition into a lazy-loaded route keeps showing the old page until its chunk
+  // commits, so waiting on anything less specific than the h1 can resolve against the stale page
+  await page.getByRole('link', { name: 'Set meals' }).click()
+  await page.getByRole('heading', { level: 1, name: 'Set meals' }).waitFor()
+  await page.getByText('Taco Tuesday').waitFor()
+  await shoot(page, '09a-set-meals', viewport)
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('heading', { level: 1, name: 'Settings' }).waitFor()
+
+  await page.getByRole('link', { name: 'Members' }).click()
+  await page.getByRole('heading', { level: 1, name: 'Members' }).waitFor()
+  await page.getByText('Jamie').waitFor()
+  await shoot(page, '09b-members', viewport)
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('heading', { name: 'Settings' }).waitFor()
 
   await page.getByRole('link', { name: /^Stores/ }).click()
   await page.getByText('Costco').waitFor()
@@ -435,9 +587,9 @@ async function shootSignedInScreens(browser, base, viewport) {
   await page.getByText('80 min').waitFor()
   await thumbnail.evaluate((img) => img.decode())
   await shoot(page, '24-import-saved', viewport)
-  await page.getByText('2 cup', { exact: true }).waitFor()
+  await page.getByText('2 cups', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'More servings' }).click()
-  await page.getByText('2 1/4 cup', { exact: true }).waitFor()
+  await page.getByText('2 1/4 cups', { exact: true }).waitFor()
   await page.locator('nav').getByRole('link', { name: 'Recipes' }).click()
   await page.getByRole('link', { name: 'Import link' }).click()
   await page.getByRole('button', { name: 'Paste text instead' }).click()

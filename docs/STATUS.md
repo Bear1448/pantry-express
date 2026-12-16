@@ -1,6 +1,7 @@
 # Status
 
-Steps 03 and 04 are built locally. Next up is step 04 UI review, then migrations 02 through 04 in order.
+Steps 03, 04 and 05 are built locally. Next up is step 04 UI review, step 05 review, then
+migrations 02 through 05 in order.
 
 | Step | What | Status |
 | --- | --- | --- |
@@ -10,7 +11,7 @@ Steps 03 and 04 are built locally. Next up is step 04 UI review, then migrations
 | 02 | Items and stores | Reviewed, pending migration |
 | 03 | Recipe box, ingredient parsing, item matching and scaling | Built, pending migration |
 | 04 | JSON-LD link import, paste fallback, review and new item categories | Pending UI review and migration |
-| 05 | Weekly plan | To do |
+| 05 | Weekly plan | Built, pending review and migration |
 | 06 | Shopping list and item merging | To do |
 | 07 | Offline and pantry | To do |
 | 07b | The hidden card | To do |
@@ -21,6 +22,32 @@ Steps 03 and 04 are built locally. Next up is step 04 UI review, then migrations
 
 - `20261215000000_households_members.sql`: households, members, RLS, `sign_in_roster()`.
   Applied, RLS test passed, and the family has been added with `scripts/members.mjs`.
+
+## Step 05 handoff
+
+- [x] This Week fills a week's rows on open (one blank row per day, or the set meal's rotation
+  pick), lets a cook or admin plan each day (recipe/leftovers/eat out/skip, cook, headcount,
+  try-it night with a backup cook), and lets the night's own cook mark it cooked even if they're
+  a helper. Marking tonight cooked offers to turn tomorrow into leftovers if the recipe makes
+  them and tomorrow's still unplanned.
+- [x] Settings → Set meals (cooks and admins) and Settings → Members (admins only, the
+  `tries_cooking` switch).
+- [x] Claude Code review and local screenshot checks at both phone sizes (`npm run shots`)
+- [x] Claude Code review-fix round: see the changelog. No live changes.
+- [ ] Codex review
+- [ ] After 04, apply `supabase/migrations/20261216000000_weekly_plan.sql` and run
+  `supabase/tests/weekly_plan_rls_test.sql`. Adds `members.tries_cooking`, `set_meals` and
+  `plan_entries`. Creating a day's row is open to anyone in the household, but only a genuinely
+  blank one (no cook, no try-it, not cooked) -- a cook or admin can insert anything. Changing a
+  planned day is gated to cooks and admins, except a narrow exception that lets the night's own
+  cook (including a try-it helper) set `cooked_at` on their own row. Neither migration nor test
+  has been run anywhere yet (no local Postgres/PGlite in this environment) -- read it over once
+  more before running it live.
+- Picked: "My nights" is a toggle on the same screen, not a separate route. The day's edit form is
+  an inline expanding card, not a modal, since there's no modal component yet and this is simpler
+  for the family. Try-it rows reuse `bg-tint-ask` (lilac) since DESIGN.md names the tint but no
+  token exists for it outside the Ask tab.
+- No live changes.
 
 ## Step 04 handoff
 

@@ -70,6 +70,17 @@ cook/admin gate, unlike groceries), but a rating can only be written by the memb
 
 Run all of `supabase/tests/recipes_rls_test.sql` in the SQL Editor. Check that it finishes without errors.
 
+### `20261216000000_weekly_plan.sql`
+
+After the recipes migration, paste all of `supabase/migrations/20261216000000_weekly_plan.sql`
+into the Supabase SQL Editor and run it once. It adds `members.tries_cooking`, and creates
+`set_meals` and `plan_entries` with RLS: any household member can insert a plan entry (always a
+blank or rotation-picked row, never a free choice), but changing a planned day is gated to cooks
+and admins — except the night's own cook, who can set `cooked_at` on their own row even as a
+helper.
+
+Run all of `supabase/tests/weekly_plan_rls_test.sql` in the SQL Editor. Check that it finishes without errors.
+
 ## Add the family
 
 Once the households migration is applied:
