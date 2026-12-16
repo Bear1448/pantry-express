@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatQty, isCounted, scaleQty } from './scale'
+import { formatQty, isCounted, pluralUnit, scaleQty } from './scale'
 
 describe('isCounted', () => {
   it('treats no unit as counted', () => {
@@ -96,5 +96,34 @@ describe('formatQty', () => {
 
   it('shows a huge amount plain', () => {
     expect(formatQty(500)).toBe('500')
+  })
+})
+
+describe('pluralUnit', () => {
+  it('keeps the singular at one and below', () => {
+    expect(pluralUnit('cup', 1)).toBe('cup')
+    expect(pluralUnit('cup', 0.5)).toBe('cup')
+  })
+
+  it('pluralizes over one', () => {
+    expect(pluralUnit('cup', 2)).toBe('cups')
+    expect(pluralUnit('clove', 1.5)).toBe('cloves')
+  })
+
+  it('handles the -es and -ies endings', () => {
+    expect(pluralUnit('box', 2)).toBe('boxes')
+    expect(pluralUnit('pinch', 2)).toBe('pinches')
+    expect(pluralUnit('dash', 2)).toBe('dashes')
+    expect(pluralUnit('bunch', 2)).toBe('bunches')
+  })
+
+  it('never pluralizes abbreviations or each', () => {
+    expect(pluralUnit('oz', 2)).toBe('oz')
+    expect(pluralUnit('g', 2)).toBe('g')
+    expect(pluralUnit('kg', 2)).toBe('kg')
+    expect(pluralUnit('ml', 2)).toBe('ml')
+    expect(pluralUnit('l', 2)).toBe('l')
+    expect(pluralUnit('fl oz', 2)).toBe('fl oz')
+    expect(pluralUnit('each', 2)).toBe('each')
   })
 })

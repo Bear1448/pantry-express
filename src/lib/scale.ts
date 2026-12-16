@@ -51,3 +51,18 @@ export function formatQty(value: number): string {
   }
   return String(Math.round(value * 100) / 100)
 }
+
+// Abbreviations and metric units read the same either way ("2 oz", not "2 ozs").
+const UNIT_NO_PLURAL = new Set(['oz', 'g', 'kg', 'ml', 'l', 'fl oz', 'each'])
+
+function pluralizeWord(word: string): string {
+  if (/[^aeiou]y$/i.test(word)) return word.slice(0, -1) + 'ies'
+  if (/(?:s|x|z|ch|sh)$/i.test(word)) return word + 'es'
+  return word + 's'
+}
+
+// "2 cups", not "2 cup". amount is the already-scaled quantity, not the recipe's original.
+export function pluralUnit(unit: string, amount: number): string {
+  if (amount <= 1 || UNIT_NO_PLURAL.has(unit)) return unit
+  return pluralizeWord(unit)
+}

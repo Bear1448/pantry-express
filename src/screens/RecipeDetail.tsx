@@ -10,7 +10,7 @@ import { SettingsData } from '../components/SettingsPage'
 import { BackIcon, MinusIcon, PlusIcon, ThumbsUpIcon } from '../components/icons'
 import { useMe, type Me } from '../lib/me'
 import { loadRecipePage, rate, type Rating, type RecipeIngredient } from '../lib/data/recipes'
-import { formatQty, isCounted, scaleQty } from '../lib/scale'
+import { formatQty, isCounted, pluralUnit, scaleQty } from '../lib/scale'
 import type { Item } from '../lib/data/items'
 
 const editLink =
@@ -182,14 +182,16 @@ function IngredientRow({
   const item = items.find((i) => i.id === ing.item_id)
   // raw_text already carries its own quantity in words, so a computed amount only ever pairs
   // with a resolved item's bare name; anything we can't scale falls back to raw_text as-is.
-  const amount = item && ing.qty != null ? formatQty(scaleQty(ing.qty, servings, target, isCounted(ing.unit))) : null
+  const scaled = item && ing.qty != null ? scaleQty(ing.qty, servings, target, isCounted(ing.unit)) : null
+  const amount = scaled != null ? formatQty(scaled) : null
+  const unit = ing.unit && scaled != null ? pluralUnit(ing.unit, scaled) : ing.unit
   return (
     <li className="min-h-12 py-2 text-[15px]">
       {amount ? (
         <>
           <span className="font-semibold">
             {amount}
-            {ing.unit ? ` ${ing.unit}` : ''}
+            {unit ? ` ${unit}` : ''}
           </span>{' '}
           {item!.name}
         </>
