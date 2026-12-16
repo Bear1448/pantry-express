@@ -1,11 +1,11 @@
 // Builds the app with made-up env values (never .env.local), serves it with vite preview,
 // and saves PNGs of the key screens into shots/ for design and UI review.
 // Supabase is mocked at the network level with made-up members only, never real names.
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { build, preview } from 'vite'
+import { build, createServer, preview } from 'vite'
 import seed from '../supabase/seed/items.json' with { type: 'json' }
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
@@ -156,8 +156,17 @@ async function mockSupabase(page, { pinSucceeds }) {
       return route.fulfill({ json: recipeId ? recipeIngredients.filter((i) => i.recipe_id === recipeId) : recipeIngredients })
     }
     // save_recipe() saves the recipe and replaces its whole ingredient list in one RPC call
-    if (pathname.endsWith('/rpc/save_recipe')) {
+    if (pathname.endsWith('/rpc/save_recipe_with_items')) {
       const body = route.request().postDataJSON()
+      for (const line of body.p_lines) {
+        if (!line.new_item) continue
+        let item = items.find((i) => i.name === line.new_item.name)
+        if (!item) {
+          item = { ...line.new_item, id: String(items.length), aliases: [], default_unit: line.unit ?? 'each' }
+          items.push(item)
+        }
+        line.item_id = item.id
+      }
       let recipe = body.p_id ? recipes.find((r) => r.id === body.p_id) : null
       if (body.p_id && !recipe) return route.fulfill({ status: 404, json: { message: 'Recipe not found.' } })
       const fields = {
@@ -175,9 +184,10 @@ async function mockSupabase(page, { pinSucceeds }) {
         recipe = {
           id: 'recipe-' + (recipes.length + 1),
           household_id: 'house-1',
-          source: 'manual',
-          source_url: null,
-          image_url: null,
+          source: body.p_source_url ? 'url' : 'manual',
+          source_url: body.p_source_url ?? null,
+          image_url: body.p_image_url ?? null,
+          total_minutes: body.p_total_minutes ?? null,
           status: 'active',
           created_by: 'member-sam',
           ...fields,
@@ -383,6 +393,60 @@ async function shootSignedInScreens(browser, base, viewport) {
   await page.getByRole('heading', { name: 'Sunday Pancakes' }).waitFor()
   await shoot(page, '20-recipe-saved', viewport)
 
+  await page.locator('nav').getByRole('link', { name: 'Recipes' }).click()
+  await page.getByRole('link', { name: 'Import link' }).click()
+  const photo = 'https://example.test/soup.jpg'
+  await page.route(photo, (route) => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
+      <rect width="52" height="52" fill="#F4C552"/>
+      <circle cx="26" cy="26" r="22" fill="white"/>
+      <circle cx="26" cy="26" r="18" fill="#D84929"/>
+      <path d="M14 26a12 10 0 1 1 12 10q-10-1-5-9t11 0" fill="none" stroke="#FFF6DC" stroke-width="2"/>
+      <path d="M26 23Q15 23 16 14Q26 14 26 23Q27 13 36 16Q35 24 26 23" fill="#1E6B47"/>
+    </svg>`,
+  }))
+  const thumbnail = page.locator(`img[src="${photo}"]`)
+  await page.getByLabel('Recipe link').fill('https://example.test/soup')
+  await shoot(page, '21-import', viewport)
+  const importButton = page.getByRole('button', { name: 'Import', exact: true })
+  let release
+  const hold = new Promise((resolve) => { release = resolve })
+  await page.route('**/api/import-recipe', async (route) => {
+    await hold
+    await route.abort()
+  }, { times: 1 })
+  await Promise.all([page.waitForRequest('**/api/import-recipe'), importButton.click()])
+  await shoot(page, '21-import-loading', viewport)
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  release()
+  await importButton.waitFor()
+  await importButton.click()
+  await page.getByText('Check this over, then save').waitFor()
+  await page.getByText('Imported from example.test', { exact: true }).waitFor()
+  await thumbnail.evaluate((img) => img.decode())
+  await shoot(page, '22-review', viewport)
+  const category = page.getByLabel(/Category for stock/)
+  await category.selectOption('Pantry')
+  await category.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await shoot(page, '22-items', viewport)
+  await page.getByRole('button', { name: 'Save recipe' }).click()
+  await page.getByRole('link', { name: 'Original recipe' }).waitFor()
+  await page.getByText('80 min').waitFor()
+  await thumbnail.evaluate((img) => img.decode())
+  await shoot(page, '24-import-saved', viewport)
+  await page.getByText('2 cup', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'More servings' }).click()
+  await page.getByText('2 1/4 cup', { exact: true }).waitFor()
+  await page.locator('nav').getByRole('link', { name: 'Recipes' }).click()
+  await page.getByRole('link', { name: 'Import link' }).click()
+  await page.getByRole('button', { name: 'Paste text instead' }).click()
+  await page.getByLabel('Recipe text').fill('Lemon rice\n\nIngredients\n1 lemon\n2 cups cooked rice\n\nDirections\nJuice the lemon.\nStir into warm rice.')
+  await shoot(page, '23-paste', viewport)
+  await page.getByRole('button', { name: 'Review recipe' }).click()
+  await page.getByText('Check this over, then save').waitFor()
+  if (await page.locator('input[name=title]').inputValue() !== 'Lemon rice') throw new Error('Missing paste title')
+
   await context.close()
 }
 
@@ -392,7 +456,28 @@ async function main() {
   console.log('Building...')
   await build()
 
-  const server = await preview({ preview: { port: 4321 } })
+  // Run the real dev route behind preview. Only the member and remote page are fixtures.
+  const html = await readFile(path.join(root, 'src/lib/__fixtures__/soup.html'), 'utf8')
+  const api = await createServer({
+    server: { host: '127.0.0.1', port: 0, watch: null, hmr: false },
+    envDir: false,
+    plugins: [{
+      name: 'shots-fixtures',
+      enforce: 'pre',
+      load(id) {
+        if (id.endsWith('/src/lib/data/importMember.ts'))
+          return "export const isMember = async token => token === 'fake-access-token'"
+        if (id.endsWith('/server/recipePage.ts'))
+          return `export class PageError extends Error {}
+            export async function recipePage(url) {
+              if (url !== 'https://example.test/soup') throw new PageError('Unknown fixture')
+              return ${JSON.stringify(html)}
+            }`
+      },
+    }],
+  })
+  await api.listen()
+  const server = await preview({ preview: { port: 4321, proxy: { '/api': api.resolvedUrls.local[0] } } })
   const base = server.resolvedUrls.local[0]
 
   const browser = await chromium.launch()
@@ -404,6 +489,7 @@ async function main() {
   } finally {
     await browser.close()
     await server.close()
+    await api.close()
   }
 
   console.log(`Saved screenshots to ${shotsDir}`)

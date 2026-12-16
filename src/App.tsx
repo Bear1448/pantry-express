@@ -12,6 +12,7 @@ import { Pantry } from './screens/Pantry'
 import { Ask } from './screens/Ask'
 import { Settings } from './screens/Settings'
 
+const RecipeImport = lazy(() => import('./screens/RecipeImport').then(({ RecipeImport }) => ({ default: RecipeImport })))
 const Stores = lazy(() => import('./screens/Stores').then(({ Stores }) => ({ default: Stores })))
 const Items = lazy(() => import('./screens/Items').then(({ Items }) => ({ default: Items })))
 
@@ -26,6 +27,7 @@ export function App() {
           <Route path="/list" element={<ShoppingList />} />
           <Route path="/recipes" element={<Recipes />} />
           <Route path="/recipes/new" element={<RecipeForm />} />
+          <Route path="/recipes/import" element={<Suspense fallback={null}><RecipeImport /></Suspense>} />
           <Route path="/recipes/:id" element={<RecipeDetail />} />
           <Route path="/recipes/:id/edit" element={<RecipeForm />} />
           <Route path="/pantry" element={<Pantry />} />

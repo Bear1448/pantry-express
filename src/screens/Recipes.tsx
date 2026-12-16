@@ -26,6 +26,7 @@ export function Recipes() {
     <TabHeader
       tab="recipes"
       title="Recipes"
+      meta={<Link to="/recipes/import" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">Import link</Link>}
       right={
         <div className="flex items-center gap-2">
           <Link to="/recipes/new" className={addButton}>
