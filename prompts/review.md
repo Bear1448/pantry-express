@@ -16,7 +16,7 @@ You are the reviewer, not the builder. Don't edit files unless Jake asks you to.
    - **Style:** comments explain why, not what; no banned words; no generated-looking docstrings.
    - **Phone:** 44 px touch targets, labels on inputs, readable at 390 px.
    - **Tests:** do the new tests actually test the new behavior?
-4. If the step touches one of Jake's hand-written pieces, review it like a teammate would: point out bugs and
-   missing cases, explain why, and don't rewrite it.
+4. If the step touches one of the core logic pieces (AGENTS.md), throw your own edge cases at it and list any
+   that fail or aren't tested.
 5. Report findings as a list, most serious first: severity (blocker / should fix / nit), file:line, what's
    wrong, and the fix. If there are no blockers, say "No blockers" on the first line.

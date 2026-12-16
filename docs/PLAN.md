@@ -174,9 +174,9 @@ If we ever pay for AI, a Claude API or local Ollama engine plugs into the same `
 | Copy-paste friction | One-tap copy, a big paste box, clear errors when an answer doesn't fit |
 | Recipe sites change or block | JSON-LD first, then paste-the-text or a copy-paste prompt |
 
-## Hand-written pieces
+## Core logic pieces
 
-I write these myself; the agents review them.
+Small pure functions with their own tests. The agents build them and I check them.
 
 - `src/lib/ingredientLine.ts`: the ingredient line parser ("1 1/2 cups", "1 (14 oz) can")
 - `src/lib/jsonld.ts`: the JSON-LD recipe reader

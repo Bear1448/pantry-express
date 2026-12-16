@@ -12,9 +12,9 @@ New migration with RLS. Add `list_items` to the Supabase realtime publication.
   (nullable: use the item's usual store), source (`recipe` / `staple` / `extra` / `low`), from_recipe_ids `uuid[]`,
   have_it boolean, added_by, checked_by, checked_at.
 
-## Hand-written piece: `src/lib/mergeList.ts` (Jake)
+## `src/lib/mergeList.ts`: list merging
 
-Don't implement it. Write the types, the signature, the stub and skipped tests for:
+Write it, with tests for:
 
 - same item, same unit: add them (2 onion + 1 onion = 3 onion)
 - same item, units that don't convert (1 onion + 2 cup onion): one line showing both

@@ -14,9 +14,9 @@ Goal: paste a recipe URL, get a filled-in recipe to review and save. No AI.
   title, servings, ingredient lines (raw text), steps, total minutes, image URL, source URL.
 - Errors come back as short reasons the app can show: "That site blocked us. Try pasting the recipe text."
 
-## Hand-written piece: `src/lib/jsonld.ts` (Jake)
+## `src/lib/jsonld.ts`: the recipe reader
 
-Don't implement it. Write the types, the signature, a `// TODO(jake): ...` stub, and skipped tests that cover:
+Write it, with tests that cover:
 
 - a plain `Recipe` object in one `<script type="application/ld+json">`
 - the recipe inside an `@graph` array next to `WebPage` and `Person` nodes
@@ -41,4 +41,4 @@ Fixtures go in `src/lib/__fixtures__/` as small hand-written HTML files. Never c
 ## Done when
 
 Build and tests pass; a hand-written fixture page imports end to end in dev; blocked hosts are refused
-(tests for the URL checks); STATUS and CHANGELOG updated; commits suggested; the step says it waits on Jake's reader.
+(tests for the URL checks); STATUS and CHANGELOG updated; commits suggested.

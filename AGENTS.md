@@ -48,13 +48,13 @@ This repo is public on GitHub. Nothing personal or secret goes in it.
 3. Everything sits behind the `aiProvider` interface (`src/lib/ai/`), so a paid or local engine can be
    added later without touching screens.
 
-## Hand-written pieces (Jake writes these, you don't)
+## Core logic pieces
 
-Jake writes these by hand to learn and to have real work in the repo. When a step needs one:
-write the types, the function signature with a one-line `// TODO(jake): ...`, and the test cases
-in a `describe.skip` block. Then stop and say it's waiting on Jake. When reviewing them, review only.
+The app leans on a few small pure functions. Build them like anything else, but keep them free of
+React and Supabase, and give each one a real test file: the cases the step lists plus the messy ones
+real recipes and pasted text throw at it (unicode fractions, odd spacing, missing fields).
 
-- `src/lib/ingredientLine.ts`: parse one line like "1 1/2 cups chopped onion" (step 03)
+- `src/lib/ingredientLine.ts`: parse one line like "1 1/2 cups chopped onion" (step 03, done)
 - `src/lib/jsonld.ts`: read schema.org `Recipe` JSON-LD out of a page (step 04)
 - `src/lib/mergeList.ts`: merge ingredient lines into list lines (step 06)
 - `src/lib/canMake.ts`: "what can we make" scoring (v2)
