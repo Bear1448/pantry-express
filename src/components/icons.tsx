@@ -118,6 +118,25 @@ export function ThumbsUpIcon({ className }: IconProps) {
   )
 }
 
+export function SparkleIcon({ className }: IconProps) {
+  return (
+    <svg {...common} className={className} aria-hidden="true">
+      <path d="M12 3v4M12 17v4M3 12h4M17 12h4" />
+      <path d="M12 7c0 3-2 5-5 5 3 0 5 2 5 5 0-3 2-5 5-5-3 0-5-2-5-5Z" />
+    </svg>
+  )
+}
+
+export function PeopleIcon({ className }: IconProps) {
+  return (
+    <svg {...common} className={className} aria-hidden="true">
+      <circle cx="9" cy="8" r="3" />
+      <path d="M3.5 19.5a5.5 5.5 0 0 1 11 0" />
+      <path d="M15.5 6a3 3 0 0 1 0 5.8M18 19.5a5 5 0 0 0-3.2-4.7" />
+    </svg>
+  )
+}
+
 export function DeleteKeyIcon({ className }: IconProps) {
   return (
     <svg {...common} className={className} aria-hidden="true">

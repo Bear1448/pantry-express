@@ -31,17 +31,30 @@ export function Settings() {
         </Card>
       )}
       <Card className="mb-4 divide-y divide-line border border-line">
-        {['Stores', 'Items'].map(title => (
-          <Link key={title} to={title.toLowerCase()} className="flex items-center justify-between p-4">
+        {['Stores', 'Items', 'Set meals'].map((title) => (
+          <Link key={title} to={title.toLowerCase().replace(' ', '-')} className="flex items-center justify-between p-4">
             <div>
               <h2 className="font-display text-xl font-extrabold">{title}</h2>
               <p className="text-sm text-ink-2">
-                {title === 'Stores' ? 'Our usual route through each store' : 'Groceries and weekly staples'}
+                {title === 'Stores'
+                  ? 'Our usual route through each store'
+                  : title === 'Items'
+                    ? 'Groceries and weekly staples'
+                    : 'Rotations like Taco Tuesday that fill themselves in'}
               </p>
             </div>
             <BackIcon className="size-5 rotate-180" />
           </Link>
         ))}
+        {me.status === 'signed-in' && me.me.role === 'admin' && (
+          <Link to="members" className="flex items-center justify-between p-4">
+            <div>
+              <h2 className="font-display text-xl font-extrabold">Members</h2>
+              <p className="text-sm text-ink-2">Who gets try-it nights</p>
+            </div>
+            <BackIcon className="size-5 rotate-180" />
+          </Link>
+        )}
       </Card>
       {cards.length > 0 && (
         <Card className="mb-4 border border-line px-4 py-4">

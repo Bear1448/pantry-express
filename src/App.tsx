@@ -15,6 +15,8 @@ import { Settings } from './screens/Settings'
 const RecipeImport = lazy(() => import('./screens/RecipeImport').then(({ RecipeImport }) => ({ default: RecipeImport })))
 const Stores = lazy(() => import('./screens/Stores').then(({ Stores }) => ({ default: Stores })))
 const Items = lazy(() => import('./screens/Items').then(({ Items }) => ({ default: Items })))
+const SetMeals = lazy(() => import('./screens/SetMeals').then(({ SetMeals }) => ({ default: SetMeals })))
+const Members = lazy(() => import('./screens/Members').then(({ Members }) => ({ default: Members })))
 
 export function App() {
   return (
@@ -35,6 +37,8 @@ export function App() {
           <Route path="/settings" element={<Settings />} />
           <Route path="/settings/stores/:storeId?" element={<Suspense fallback={null}><Stores /></Suspense>} />
           <Route path="/settings/items" element={<Suspense fallback={null}><Items /></Suspense>} />
+          <Route path="/settings/set-meals" element={<Suspense fallback={null}><SetMeals /></Suspense>} />
+          <Route path="/settings/members" element={<Suspense fallback={null}><Members /></Suspense>} />
         </Route>
       </Route>
     </Routes>
