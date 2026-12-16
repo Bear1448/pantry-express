@@ -7,6 +7,19 @@ import { VitePWA } from 'vite-plugin-pwa'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    {
+      name: 'recipe-import',
+      configureServer(server) {
+        server.middlewares.use('/api/import-recipe', async (req, res, next) => {
+          try {
+            const { handleImport } = await server.ssrLoadModule('/api/import-recipe.ts')
+            await handleImport(req, res, server.config.env)
+          } catch (error) {
+            next(error)
+          }
+        })
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({

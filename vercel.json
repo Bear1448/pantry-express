@@ -1,5 +1,8 @@
 {
   "framework": "vite",
+  "functions": {
+    "api/import-recipe.ts": { "maxDuration": 20 }
+  },
   "rewrites": [
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],

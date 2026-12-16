@@ -1,0 +1,76 @@
+// @vitest-environment node
+import { Readable } from 'node:stream'
+import type { IncomingMessage } from 'node:http'
+import { expect, it, vi } from 'vitest'
+import { recipePage } from './recipePage'
+
+const publicHost = async () => [{ address: '93.184.216.34', family: 4 }]
+function page(location?: string, chunks = [Buffer.from('ok')]) {
+  return Object.assign(Readable.from(chunks), {
+    statusCode: location ? 302 : 200, headers: { location },
+  }) as unknown as IncomingMessage
+}
+
+it.each([
+  'localhost', 'foo.LOCALHOST.', '127.1', '2130706433', '017700000001', '0x7f000001', '0.0.0.0',
+  '10.1.2.3', '172.31.255.255', '192.168.1.1', '169.254.169.254', '100.64.0.1',
+  '[::]', '[::1]', '[::ffff:192.168.1.1]', '[::ffff:7f00:1]', '[::10.0.0.1]',
+  '[fe80::1]', '[febf::1]', '[fc00::1]', '[fd00::1]', '[ff02::1]', '[64:ff9b::a00:1]', '[2002:7f00:1::]',
+])('refuses %s directly and after redirect', async (host) => {
+  const request = vi.fn(async () => page('//' + host))
+  await expect(recipePage('http://' + host, publicHost, request)).rejects.toThrow('public')
+  await expect(recipePage('https://example.test', publicHost, request)).rejects.toThrow('public')
+  expect(request).toHaveBeenCalledTimes(1)
+})
+
+it.each(['file:///a', 'ftp://example.test', 'http://user@example.test'])('rejects %s', async (url) => {
+  await expect(recipePage(url, publicHost)).rejects.toThrow('public')
+})
+
+it.each(['10.0.0.1', '169.254.1.2', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1'])(
+  'rejects mixed DNS answers including %s even on a later lookup of the same host', async (address) => {
+    const resolve = vi.fn(publicHost).mockResolvedValueOnce(await publicHost())
+      .mockResolvedValue([...await publicHost(), { address, family: address.includes(':') ? 6 : 4 }])
+    const request = vi.fn(async () => page('/next'))
+    await expect(recipePage('https://example.test', resolve, request)).rejects.toThrow('public')
+    expect(request).toHaveBeenCalledTimes(1)
+  },
+)
+
+it('checks all three hops and pins the new address each time', async () => {
+  const visited: string[] = []
+  const resolve = async (host: string) => [{ address: '2606:4700::' + host[0], family: 6 }]
+  const result = await recipePage('https://1.test', resolve, async (_, address) => {
+    visited.push(address)
+    return page(visited.length === 4 ? undefined : 'https://' + (visited.length + 1) + '.test')
+  })
+  expect(result).toBe('ok')
+  expect(visited).toEqual(['2606:4700::1', '2606:4700::2', '2606:4700::3', '2606:4700::4'])
+})
+
+it('stops before a fourth redirect', async () => {
+  const request = vi.fn(async () => page('/loop'))
+  await expect(recipePage('http://example.test', publicHost, request)).rejects.toThrow('redirects')
+  expect(request).toHaveBeenCalledTimes(4)
+})
+
+it('includes slow DNS in the ten second deadline', async () => {
+  const controller = new AbortController()
+  const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+  try {
+    const request = vi.fn(async () => page())
+    const pending = recipePage('https://example.test', () => new Promise(() => {}), request)
+    expect(timer).toHaveBeenCalledWith(10_000)
+    controller.abort()
+    await expect(pending).rejects.toThrow('too long')
+    expect(request).not.toHaveBeenCalled()
+  } finally {
+    timer.mockRestore()
+  }
+})
+
+it('counts streamed bytes even without Content-Length', async () => {
+  const response = page(undefined, [Buffer.alloc(2097152), Buffer.alloc(1)])
+  await expect(recipePage('https://example.test', publicHost, async () => response)).rejects.toThrow('large')
+  expect(response.destroyed).toBe(true)
+})
