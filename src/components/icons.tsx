@@ -137,6 +137,17 @@ export function PeopleIcon({ className }: IconProps) {
   )
 }
 
+export function CrossedDishIcon({ className }: IconProps) {
+  return (
+    <svg {...common} className={className} aria-hidden="true">
+      <path d="M3.5 12h17a7.5 7.5 0 0 1-7.5 7.5h-2A7.5 7.5 0 0 1 3.5 12Z" />
+      <path d="M8 9.5c0-2.5 1.8-4.5 4-4.5s4 2 4 4.5" />
+      <path d="M12 2.5v2.5" />
+      <path d="M4 20L20 4" />
+    </svg>
+  )
+}
+
 export function DeleteKeyIcon({ className }: IconProps) {
   return (
     <svg {...common} className={className} aria-hidden="true">

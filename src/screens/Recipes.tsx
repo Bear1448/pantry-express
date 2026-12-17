@@ -6,6 +6,7 @@ import { HeaderAvatarButton } from '../components/HeaderAvatarButton'
 import { TabHeader } from '../components/TabHeader'
 import { SettingsData } from '../components/SettingsPage'
 import { CheckIcon, PlusIcon } from '../components/icons'
+import { useCardLongPress } from '../lib/cardFound'
 import { loadRecipes } from '../lib/data/recipes'
 
 type RecipeSummary = Awaited<ReturnType<typeof loadRecipes>>[number]
@@ -113,28 +114,33 @@ function RecipeList({ recipes }: { recipes: RecipeSummary[] }) {
         ))}
       <ul className="space-y-3">
         {filtered.map((r) => (
-          <li key={r.id}>
-            <Link to={`/recipes/${r.id}`} className="block rounded-2xl bg-card p-4">
-              <div className="flex items-start justify-between gap-2">
-                <h2 className="font-display text-[19px] font-extrabold leading-tight [overflow-wrap:anywhere]">
-                  {r.title}
-                </h2>
-                {r.source === 'ai' && r.status === 'draft' && <Tag variant="ai-draft" className="shrink-0" />}
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
-                <span className="rounded-lg bg-paper px-2 py-1 font-semibold capitalize">{r.difficulty}</span>
-                <span>{r.timesCooked > 0 ? `Cooked ${r.timesCooked} time${r.timesCooked === 1 ? '' : 's'}` : 'Not cooked yet'}</span>
-                {r.makes_leftovers && <span>Makes leftovers</span>}
-                {r.tags.map((t) => (
-                  <span key={t} className="rounded-lg bg-paper px-2 py-1">
-                    {t}
-                  </span>
-                ))}
-              </div>
-            </Link>
-          </li>
+          <RecipeCard key={r.id} recipe={r} />
         ))}
       </ul>
     </>
+  )
+}
+
+function RecipeCard({ recipe: r }: { recipe: RecipeSummary }) {
+  const longPress = useCardLongPress('recipe', r.id)
+  return (
+    <li>
+      <Link to={`/recipes/${r.id}`} className="block rounded-2xl bg-card p-4" {...longPress}>
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="font-display text-[19px] font-extrabold leading-tight [overflow-wrap:anywhere]">{r.title}</h2>
+          {r.source === 'ai' && r.status === 'draft' && <Tag variant="ai-draft" className="shrink-0" />}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
+          <span className="rounded-lg bg-paper px-2 py-1 font-semibold capitalize">{r.difficulty}</span>
+          <span>{r.timesCooked > 0 ? `Cooked ${r.timesCooked} time${r.timesCooked === 1 ? '' : 's'}` : 'Not cooked yet'}</span>
+          {r.makes_leftovers && <span>Makes leftovers</span>}
+          {r.tags.map((t) => (
+            <span key={t} className="rounded-lg bg-paper px-2 py-1">
+              {t}
+            </span>
+          ))}
+        </div>
+      </Link>
+    </li>
   )
 }

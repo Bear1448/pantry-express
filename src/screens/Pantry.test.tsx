@@ -18,6 +18,9 @@ const { meMock, loadPantryPageMock, setPantryStatusMock, addLowToListMock } = vi
 vi.mock('../lib/me', () => ({
   useMe: meMock,
 }))
+vi.mock('../lib/cardFound', () => ({
+  useCardLongPress: () => ({}),
+}))
 vi.mock('../lib/data/pantry', async () => {
   const actual = await vi.importActual<typeof import('../lib/data/pantry')>('../lib/data/pantry')
   return {

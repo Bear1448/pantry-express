@@ -7,6 +7,7 @@ import { HeaderAvatarButton } from '../components/HeaderAvatarButton'
 import { TabHeader } from '../components/TabHeader'
 import { SettingsData } from '../components/SettingsPage'
 import { BackIcon, CheckIcon, MinusIcon, PeopleIcon, PlusIcon, SparkleIcon, ThumbsUpIcon } from '../components/icons'
+import { useCardLongPress } from '../lib/cardFound'
 import { useMe, type Me } from '../lib/me'
 import { loadWeekPage, markCooked, savePlanEntry, type PlanEntry, type PlanKind } from '../lib/data/plan'
 import { rate } from '../lib/data/recipes'
@@ -298,6 +299,7 @@ function DayRow({
   const cook = members.find((m) => m.id === entry.cook_id)
   const backup = members.find((m) => m.id === entry.backup_cook_id)
   const isPast = date < today && !entry.cooked_at
+  const longPress = useCardLongPress('plan_entry', entry.id)
   return (
     <button
       type="button"
@@ -306,6 +308,7 @@ function DayRow({
       className={`flex min-h-14 w-full items-center gap-3 rounded-2xl p-3 text-left ${
         entry.try_it ? 'bg-tint-ask' : 'bg-card'
       } ${isPast ? 'opacity-60' : ''}`}
+      {...longPress}
     >
       <div className="w-10 shrink-0 text-center">
         <div className="text-[11px] font-bold uppercase tracking-wide text-ink-2">{day}</div>

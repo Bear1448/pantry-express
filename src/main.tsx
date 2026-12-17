@@ -9,6 +9,7 @@ import '@fontsource/inter/latin-600.css'
 import '@fontsource/inter/latin-700.css'
 import '@fontsource/inter/latin-800.css'
 import { App } from './App.tsx'
+import { CardFoundProvider } from './lib/cardFound.tsx'
 import { MeProvider } from './lib/me.tsx'
 import './index.css'
 
@@ -16,7 +17,9 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <MeProvider>
-        <App />
+        <CardFoundProvider>
+          <App />
+        </CardFoundProvider>
       </MeProvider>
     </BrowserRouter>
   </StrictMode>,

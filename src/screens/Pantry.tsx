@@ -5,6 +5,7 @@ import { HeaderAvatarButton } from '../components/HeaderAvatarButton'
 import { TabHeader } from '../components/TabHeader'
 import { SettingsData } from '../components/SettingsPage'
 import { CheckIcon, MinusIcon, XIcon } from '../components/icons'
+import { useCardLongPress } from '../lib/cardFound'
 import { useMe } from '../lib/me'
 import { todayKey, weekStartKey } from '../lib/week'
 import type { Item } from '../lib/data/items'
@@ -141,12 +142,14 @@ function PantrySection({
 
 function PantryChip({ item, status, onCycle }: { item: Item; status: PantryStatus; onCycle: () => void }) {
   const Icon = STATUS_ICON[status]
+  const longPress = useCardLongPress('pantry_item', item.id)
   return (
     <button
       type="button"
       onClick={onCycle}
       aria-label={`${item.name}: ${STATUS_LABEL[status]}. Tap to change.`}
       className={`flex min-h-14 items-center gap-2 rounded-2xl px-3 py-2 text-left ${STATUS_TINT[status]}`}
+      {...longPress}
     >
       <Icon className="size-5 shrink-0" />
       <span className="min-w-0 grow">

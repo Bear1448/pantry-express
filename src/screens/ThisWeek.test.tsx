@@ -20,6 +20,10 @@ vi.mock('../lib/me', () => ({
   useMe: meMock,
 }))
 
+vi.mock('../lib/cardFound', () => ({
+  useCardLongPress: () => ({}),
+}))
+
 vi.mock('../lib/data/plan', () => ({
   loadWeekPage: loadWeekPageMock,
   markCooked: markCookedMock,
