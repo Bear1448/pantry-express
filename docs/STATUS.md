@@ -1,7 +1,7 @@
 # Status
 
-Steps 03, 04, 05, 06 and 07 are built locally. Next up is step 04 UI review, step 05 review,
-step 06 review, step 07 review, then migrations 02 through 07 in order.
+Steps 03, 04, 05, 06, 07 and 07b are built locally. Next up is step 04 UI review, step 05 review,
+step 06 review, step 07 review, step 07b review, then migrations 02 through 07b in order.
 
 | Step | What | Status |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ step 06 review, step 07 review, then migrations 02 through 07 in order.
 | 05 | Weekly plan | Built, pending review and migration |
 | 06 | Shopping list and item merging | Built, pending review and migration |
 | 07 | Offline and pantry | Built, pending review and migration |
-| 07b | The hidden card | To do |
+| 07b | The hidden card | Built, pending review and migration |
 | 08 | Free helpers: suggestions and copy-paste AI | To do |
 | 09 | Launch and two-week trial | To do |
 
@@ -22,6 +22,38 @@ step 06 review, step 07 review, then migrations 02 through 07 in order.
 
 - `20261215000000_households_members.sql`: households, members, RLS, `sign_in_roster()`.
   Applied, RLS test passed, and the family has been added with `scripts/members.mjs`.
+
+## Step 07b handoff
+
+- [x] One spot, one card. The hiding spot lives only in the database (`hidden_card`, RLS on, no
+  grants to `authenticated` or `anon` at all) and is never in code, tests, seeds or this file --
+  the app only ever asks `peek(kind, id)` "anything here?" and gets back `found`, `yours` or
+  `nothing`.
+- [x] Long-press (2 seconds, no visible progress) on a pantry tile, a recipe card or a This Week
+  meal row calls `peek()`; a short tap still does whatever it always did (`src/lib/longPress.ts`,
+  tested). `found` shows a dimmed overlay with the saffron ticket, "Claim it", then "It's yours,
+  &lt;name&gt;" -- never a hint about where it was. `yours` and `nothing` do nothing at all.
+- [x] Settings → Cards: the holder sees their own ticket ("Found by &lt;name&gt; · &lt;date&gt;",
+  a red "USED · &lt;date&gt;" stamp once used); admins also see "Cards in the house" with Mark
+  used. The section stays hidden entirely when there's nothing to show.
+- [x] New migration adds `hidden_card` and a small per-member rate-limit counter (30 peeks a
+  minute), plus `peek()`, `my_card()`, `household_cards()` (admins only) and `mark_card_used()`
+  (admins only) -- all `security definer`, none of them ever return `target_kind`/`target_id` to
+  the app.
+- [x] `scripts/members.mjs hide-card <pantry_item|recipe|plan_entry> "<name, title, or date>"`
+  looks up the row, clears any earlier find/use, and prints only "Hidden."
+- [x] Claude Code review and local screenshot checks at both phone sizes (`npm run shots`),
+  including the full find → claim → Settings → Mark used flow against a fixture-only fake spot.
+- [ ] Codex review
+- [ ] After 07, apply `supabase/migrations/20261219000000_hidden_card.sql` and run
+  `supabase/tests/hidden_card_test.sql` (every id in it is made up). Then, whenever ready, hide
+  the real card with `scripts/members.mjs hide-card` (see `docs/RUNBOOK.md`) -- not part of this
+  migration, and never run from this repo.
+- Picked: the rate limit is a plain counter table with a one-minute rolling window, checked inside
+  `peek()` itself, rather than anything at the API layer -- simplest thing that stops a sweep of
+  every tile. `mark_card_used()` and `household_cards()` return the same narrow shape (who, when,
+  used or not) so Settings can reuse one type for both.
+- No live changes.
 
 ## Step 07 handoff
 

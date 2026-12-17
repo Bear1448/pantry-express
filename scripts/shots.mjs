@@ -101,6 +101,10 @@ async function mockSupabase(page, { pinSucceeds }) {
   ]
   // nothing tracked yet, so Pantry opens showing every staple as Have (no row) until a chip is tapped
   let pantryRows = []
+  // the hidden card (step 07b): fixture-only, fake spot (Milk, a fixture item, is never a hint
+  // about where the real one lives) so the find/claim/mark-used flow can be screenshotted
+  const FAKE_CARD_TARGET = { kind: 'pantry_item', id: '52' }
+  let cardState = null
   const stores = ['Safeway', 'Costco', 'Walmart Neighborhood Market'].map((name) => ({ id: name, name }))
   const categories = [
     { id: 'Produce', name: 'Produce', color: '#2E7D4A' },
@@ -392,6 +396,29 @@ async function mockSupabase(page, { pinSucceeds }) {
       listItems.push(...built)
       return route.fulfill({ json: built })
     }
+    // the hidden card (step 07b): the fake target above is the only spot peek() ever says yes
+    // to here, so the find/claim/mark-used flow can be screenshotted without a real spot.
+    if (pathname.endsWith('/rpc/peek')) {
+      const { p_kind, p_id } = route.request().postDataJSON()
+      if (p_kind !== FAKE_CARD_TARGET.kind || p_id !== FAKE_CARD_TARGET.id) return route.fulfill({ json: 'nothing' })
+      if (!cardState) {
+        cardState = { found_by: 'member-sam', found_at: new Date().toISOString(), used_at: null, used_by: null }
+        return route.fulfill({ json: 'found' })
+      }
+      return route.fulfill({ json: cardState.found_by === 'member-sam' ? 'yours' : 'nothing' })
+    }
+    if (pathname.endsWith('/rpc/my_card')) {
+      return route.fulfill({ json: cardState ? [{ found_at: cardState.found_at, used_at: cardState.used_at }] : [] })
+    }
+    if (pathname.endsWith('/rpc/household_cards')) {
+      return route.fulfill({ json: cardState ? [cardState] : [] })
+    }
+    if (pathname.endsWith('/rpc/mark_card_used')) {
+      if (cardState && !cardState.used_at) {
+        cardState = { ...cardState, used_at: new Date().toISOString(), used_by: cardState.found_by }
+      }
+      return route.fulfill({ json: cardState ? [cardState] : [] })
+    }
     if (pathname.endsWith('/list_items')) {
       const method = route.request().method()
       if (method === 'GET') return route.fulfill({ json: listItems })
@@ -565,6 +592,21 @@ async function shootSignedInScreens(browser, base, viewport) {
   await page.getByText(/Added to this week/).waitFor()
   await shoot(page, '07b-pantry-added', viewport)
 
+  // the hidden card (step 07b): a 2-second press on a tile is how it's found anywhere in the
+  // app -- Milk here is the fixture's fake spot, never a hint about the real one
+  const milkTile = page.getByRole('button', { name: 'Milk: Low. Tap to change.' })
+  const milkBox = await milkTile.boundingBox()
+  await page.mouse.move(milkBox.x + milkBox.width / 2, milkBox.y + milkBox.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(2100)
+  await page.mouse.up()
+  await page.getByText('Get out of dishes free').waitFor()
+  await shoot(page, '07c-pantry-card-found', viewport)
+  await page.getByRole('button', { name: 'Claim it' }).click()
+  await page.getByText(/It's yours, Sam/).waitFor()
+  await shoot(page, '07d-pantry-card-claimed', viewport)
+  await page.getByRole('button', { name: 'Got it' }).click()
+
   await page.getByRole('link', { name: 'Ask' }).click()
   await page.getByRole('heading', { name: 'Ask' }).waitFor()
   await shoot(page, '08-ask', viewport)
@@ -589,6 +631,14 @@ async function shootSignedInScreens(browser, base, viewport) {
   await shoot(page, '09b-members', viewport)
   await page.getByRole('link', { name: 'Settings' }).click()
   await page.getByRole('heading', { name: 'Settings' }).waitFor()
+
+  // Sam already claimed the hidden card above (07c/07d) and is the household's admin, so
+  // Settings shows both their own card and the admin's "Mark used"
+  await page.getByRole('heading', { name: 'Cards', exact: true }).waitFor()
+  await shoot(page, '09c-settings-card', viewport)
+  await page.getByRole('button', { name: 'Mark used' }).click()
+  await page.getByText(/USED/).first().waitFor()
+  await shoot(page, '09d-settings-card-used', viewport)
 
   await page.getByRole('link', { name: /^Stores/ }).click()
   await page.getByText('Costco').waitFor()

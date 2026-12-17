@@ -14,6 +14,7 @@ import {
 } from './lib.mjs'
 
 const ROLES = ['admin', 'cook', 'helper']
+const CARD_KINDS = ['pantry_item', 'recipe', 'plan_entry']
 
 function usageError(message) {
   console.error(message)
@@ -24,6 +25,8 @@ function usageError(message) {
   console.error('  list')
   console.error('  reset-pin <Name> <NewPIN>')
   console.error('  set-role <Name> <admin|cook|helper>')
+  console.error('  hide-card <pantry_item|recipe|plan_entry> "<item name, recipe title, or YYYY-MM-DD>"')
+  console.error('    (clears any earlier find/use and prints only "Hidden." -- never the spot you typed)')
   process.exitCode = 1
 }
 
@@ -213,6 +216,60 @@ async function cmdSetRole(args) {
   console.log(`${member.display_name} is now ${role}.`)
 }
 
+// Finds the row a hide-card name points at. Never logs what it finds -- the caller only
+// ever learns "Hidden." The name you type here is never stored in the repo.
+async function findCardTarget(supabase, household, kind, name) {
+  if (kind === 'pantry_item') {
+    const { data, error } = await supabase.from('items').select('id').eq('household_id', household.id).ilike('name', name)
+    if (error) throw error
+    if (data.length === 0) usageError(`No item matches that name.`)
+    if (data.length > 1) usageError(`More than one item matches that name.`)
+    return data[0].id
+  }
+  if (kind === 'recipe') {
+    const { data, error } = await supabase.from('recipes').select('id').eq('household_id', household.id).ilike('title', name)
+    if (error) throw error
+    if (data.length === 0) usageError(`No recipe matches that title.`)
+    if (data.length > 1) usageError(`More than one recipe matches that title.`)
+    return data[0].id
+  }
+  // plan_entry: the name is the night's date, e.g. "2026-12-20"
+  const { data, error } = await supabase.from('plan_entries').select('id').eq('household_id', household.id).eq('date', name)
+  if (error) throw error
+  if (data.length === 0) usageError(`No planned night matches that date.`)
+  if (data.length > 1) usageError(`More than one planned night matches that date.`)
+  return data[0].id
+}
+
+async function cmdHideCard(args) {
+  const [kind, name] = args
+  if (!kind || !name) {
+    usageError('Usage: hide-card <pantry_item|recipe|plan_entry> "<item name, recipe title, or YYYY-MM-DD>"')
+  }
+  if (!CARD_KINDS.includes(kind)) {
+    usageError(`Kind must be one of: ${CARD_KINDS.join(', ')}.`)
+  }
+
+  const supabase = serviceClient()
+  const household = await getTheHousehold(supabase)
+  const targetId = await findCardTarget(supabase, household, kind, name)
+
+  const { error } = await supabase.from('hidden_card').upsert(
+    {
+      household_id: household.id,
+      target_kind: kind,
+      target_id: targetId,
+      found_by: null,
+      found_at: null,
+      used_at: null,
+      used_by: null,
+    },
+    { onConflict: 'household_id' },
+  )
+  if (error) throw error
+  console.log('Hidden.')
+}
+
 async function main() {
   const [command, ...args] = process.argv.slice(2)
   try {
@@ -227,6 +284,8 @@ async function main() {
         return await cmdResetPin(args)
       case 'set-role':
         return await cmdSetRole(args)
+      case 'hide-card':
+        return await cmdHideCard(args)
       default:
         return usageError(`Unknown command: ${command ?? '(none)'}`)
     }

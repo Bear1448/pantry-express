@@ -1,14 +1,25 @@
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { BackIcon } from '../components/icons'
-import { supabase } from '../lib/supabase'
-import { useMe } from '../lib/me'
 import { Avatar } from '../components/Avatar'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
+import { CardTicket } from '../components/CardTicket'
+import { BackIcon, CrossedDishIcon } from '../components/icons'
 import { TabHeader } from '../components/TabHeader'
+import { supabase } from '../lib/supabase'
+import { useMe, type Me } from '../lib/me'
+import {
+  loadHouseholdCards,
+  loadMyCard,
+  markCardUsed,
+  type HouseholdCard,
+  type MyCard,
+} from '../lib/data/hiddenCard'
+import { loadMembers, type MemberSummary } from '../lib/data/members'
 
-// step 07b fills this in; until then no member has a card, so the section stays hidden
-const cards: Array<{ id: string }> = []
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
 
 export function Settings() {
   const me = useMe()
@@ -56,14 +67,148 @@ export function Settings() {
           </Link>
         )}
       </Card>
-      {cards.length > 0 && (
-        <Card className="mb-4 border border-line px-4 py-4">
-          <h2 className="font-display text-lg font-extrabold text-ink">Cards</h2>
-        </Card>
-      )}
+      {me.status === 'signed-in' && <CardsSection me={me.me} />}
       <Button variant="secondary" onClick={() => void handleSignOut()}>
         Sign out
       </Button>
     </TabHeader>
+  )
+}
+
+function CardsSection({ me }: { me: Me }) {
+  const [state, setState] = useState<{ mine: MyCard | null; household: HouseholdCard[]; members: MemberSummary[] } | null>(null)
+
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      loadMyCard(),
+      me.role === 'admin' ? loadHouseholdCards() : Promise.resolve([]),
+      me.role === 'admin' ? loadMembers() : Promise.resolve([]),
+    ])
+      .then(([mine, household, members]) => {
+        if (active) setState({ mine, household, members })
+      })
+      // a failed load here just means the section stays hidden for now -- this is a surprise,
+      // not core functionality, so it gets no retry button and no error banner
+      .catch(() => {
+        if (active) setState({ mine: null, household: [], members: [] })
+      })
+    return () => {
+      active = false
+    }
+  }, [me.role])
+
+  if (!state || (!state.mine && state.household.length === 0)) return null
+
+  return (
+    <Card className="mb-4 border border-line px-4 py-4">
+      <h2 className="mb-3 font-display text-lg font-extrabold text-ink">Cards</h2>
+      {state.mine && (
+        <div className="mb-4">
+          <CardTicket>
+            <CrossedDishIcon className="mx-auto mb-2 size-10" />
+            <h3 className="mb-1 font-display text-lg font-extrabold">Get out of dishes free</h3>
+            <p className="text-[13px] text-ink/70">
+              Found by {me.displayName} · {formatDate(state.mine.found_at)}
+            </p>
+            {state.mine.used_at && (
+              <span className="mt-3 inline-block rounded-lg border-2 border-tomato px-3 py-1 text-[11px] font-bold tracking-wide text-tomato">
+                USED · {formatDate(state.mine.used_at)}
+              </span>
+            )}
+          </CardTicket>
+        </div>
+      )}
+      {me.role === 'admin' && state.household.length > 0 && (
+        <AdminCards
+          cards={state.household}
+          members={state.members}
+          onUsed={(updated) =>
+            setState((s) => {
+              if (!s) return s
+              const household = s.household.map((c) => (c.found_by === updated.found_by ? updated : c))
+              // the admin marking it used can also be the one holding it -- keep that ticket in sync too
+              const mine =
+                s.mine && updated.found_by === me.memberId ? { found_at: updated.found_at, used_at: updated.used_at } : s.mine
+              return { ...s, household, mine }
+            })
+          }
+        />
+      )}
+    </Card>
+  )
+}
+
+function AdminCards({
+  cards,
+  members,
+  onUsed,
+}: {
+  cards: HouseholdCard[]
+  members: MemberSummary[]
+  onUsed: (updated: HouseholdCard) => void
+}) {
+  return (
+    <div className="border-t border-line pt-3">
+      <h3 className="mb-2 font-display text-base font-extrabold">Cards in the house</h3>
+      <ul className="space-y-2">
+        {cards.map((card) => (
+          <AdminCardRow key={card.found_by} card={card} members={members} onUsed={onUsed} />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function AdminCardRow({
+  card,
+  members,
+  onUsed,
+}: {
+  card: HouseholdCard
+  members: MemberSummary[]
+  onUsed: (updated: HouseholdCard) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const holder = members.find((m) => m.id === card.found_by)
+
+  async function handleMarkUsed() {
+    setBusy(true)
+    setError('')
+    try {
+      const updated = await markCardUsed()
+      if (updated) onUsed(updated)
+    } catch {
+      setError("We couldn't save that. Check your connection and try again.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <li className="flex items-center justify-between gap-3 rounded-2xl bg-paper p-3">
+      <div className="flex items-center gap-2">
+        {holder && <Avatar name={holder.display_name} color={holder.color} size="sm" />}
+        <div>
+          <p className="text-[15px] font-semibold">{holder?.display_name ?? 'Someone'}</p>
+          <p className="text-[13px] text-ink-2">Found {formatDate(card.found_at)}</p>
+          {error && (
+            <p role="alert" className="text-[13px] text-tomato">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+      {card.used_at ? (
+        <span className="rounded-lg border-2 border-tomato px-2 py-1 text-[11px] font-bold tracking-wide text-tomato">
+          USED · {formatDate(card.used_at)}
+        </span>
+      ) : (
+        <Button variant="secondary" disabled={busy} onClick={() => void handleMarkUsed()}>
+          {busy ? 'Saving…' : 'Mark used'}
+        </Button>
+      )}
+    </li>
   )
 }

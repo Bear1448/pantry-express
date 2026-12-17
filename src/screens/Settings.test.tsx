@@ -1,26 +1,134 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Settings } from './Settings'
 
 vi.mock('../lib/supabase', () => ({
   supabase: { auth: { signOut: vi.fn() } },
 }))
 
-vi.mock('../lib/me', () => ({
-  useMe: () => ({
-    status: 'signed-in',
-    me: { memberId: 'm1', householdId: 'h1', displayName: 'Riley', role: 'cook', color: '#2F7D4F' },
-  }),
+const { meMock, loadMyCardMock, loadHouseholdCardsMock, markCardUsedMock, loadMembersMock } = vi.hoisted(() => ({
+  meMock: vi.fn(),
+  loadMyCardMock: vi.fn(),
+  loadHouseholdCardsMock: vi.fn(),
+  markCardUsedMock: vi.fn(),
+  loadMembersMock: vi.fn(),
 }))
 
+vi.mock('../lib/me', () => ({
+  useMe: meMock,
+}))
+vi.mock('../lib/data/hiddenCard', () => ({
+  loadMyCard: loadMyCardMock,
+  loadHouseholdCards: loadHouseholdCardsMock,
+  markCardUsed: markCardUsedMock,
+}))
+vi.mock('../lib/data/members', () => ({
+  loadMembers: loadMembersMock,
+}))
+
+function renderSettings() {
+  return render(
+    <MemoryRouter>
+      <Settings />
+    </MemoryRouter>,
+  )
+}
+
+beforeEach(() => {
+  meMock.mockReset()
+  loadMyCardMock.mockReset()
+  loadHouseholdCardsMock.mockReset()
+  markCardUsedMock.mockReset()
+  loadMembersMock.mockReset()
+  loadMyCardMock.mockResolvedValue(null)
+  loadHouseholdCardsMock.mockResolvedValue([])
+  loadMembersMock.mockResolvedValue([])
+})
+
 describe('Settings', () => {
-  it('hides the Cards section when the member has no cards', () => {
-    render(
-      <MemoryRouter>
-        <Settings />
-      </MemoryRouter>,
-    )
+  it('hides the Cards section when the member has no card and none are out in the house', async () => {
+    meMock.mockReturnValue({
+      status: 'signed-in',
+      me: { memberId: 'm1', householdId: 'h1', displayName: 'Riley', role: 'cook', color: '#2F7D4F' },
+    })
+    renderSettings()
+    await waitFor(() => expect(loadMyCardMock).toHaveBeenCalled())
     expect(screen.queryByRole('heading', { name: 'Cards' })).not.toBeInTheDocument()
+  })
+
+  it('shows the holder their own card', async () => {
+    meMock.mockReturnValue({
+      status: 'signed-in',
+      me: { memberId: 'm1', householdId: 'h1', displayName: 'Riley', role: 'cook', color: '#2F7D4F' },
+    })
+    loadMyCardMock.mockResolvedValue({ found_at: '2026-12-18T00:00:00Z', used_at: null })
+    renderSettings()
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Cards' })).toBeInTheDocument())
+    expect(screen.getByText(/Found by Riley/)).toBeInTheDocument()
+    expect(screen.queryByText(/USED/)).not.toBeInTheDocument()
+  })
+
+  it('shows the used stamp once the card is used', async () => {
+    meMock.mockReturnValue({
+      status: 'signed-in',
+      me: { memberId: 'm1', householdId: 'h1', displayName: 'Riley', role: 'cook', color: '#2F7D4F' },
+    })
+    loadMyCardMock.mockResolvedValue({ found_at: '2026-12-18T00:00:00Z', used_at: '2026-12-19T00:00:00Z' })
+    renderSettings()
+    await waitFor(() => expect(screen.getByText(/USED/)).toBeInTheDocument())
+  })
+
+  it('lets an admin see who holds the card and mark it used', async () => {
+    const user = userEvent.setup()
+    meMock.mockReturnValue({
+      status: 'signed-in',
+      me: { memberId: 'admin1', householdId: 'h1', displayName: 'Morgan', role: 'admin', color: '#1E6B47' },
+    })
+    loadHouseholdCardsMock.mockResolvedValue([{ found_by: 'm1', found_at: '2026-12-18T00:00:00Z', used_at: null, used_by: null }])
+    loadMembersMock.mockResolvedValue([
+      { id: 'm1', display_name: 'Riley', color: '#2F7D4F', role: 'cook', tries_cooking: false },
+    ])
+    markCardUsedMock.mockResolvedValue({ found_by: 'm1', found_at: '2026-12-18T00:00:00Z', used_at: '2026-12-19T00:00:00Z', used_by: 'admin1' })
+    renderSettings()
+    await waitFor(() => expect(screen.getByText('Cards in the house')).toBeInTheDocument())
+    expect(screen.getByText('Riley')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Mark used' }))
+
+    expect(markCardUsedMock).toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByText(/USED/)).toBeInTheDocument())
+  })
+
+  it('keeps an admin-and-finder\'s own ticket in sync after marking it used', async () => {
+    const user = userEvent.setup()
+    meMock.mockReturnValue({
+      status: 'signed-in',
+      me: { memberId: 'm1', householdId: 'h1', displayName: 'Sam', role: 'admin', color: '#1E6B47' },
+    })
+    loadMyCardMock.mockResolvedValue({ found_at: '2026-12-18T00:00:00Z', used_at: null })
+    loadHouseholdCardsMock.mockResolvedValue([{ found_by: 'm1', found_at: '2026-12-18T00:00:00Z', used_at: null, used_by: null }])
+    loadMembersMock.mockResolvedValue([
+      { id: 'm1', display_name: 'Sam', color: '#1E6B47', role: 'admin', tries_cooking: false },
+    ])
+    markCardUsedMock.mockResolvedValue({ found_by: 'm1', found_at: '2026-12-18T00:00:00Z', used_at: '2026-12-19T00:00:00Z', used_by: 'm1' })
+    renderSettings()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Mark used' })).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Mark used' }))
+
+    await waitFor(() => expect(screen.getAllByText(/USED/)).toHaveLength(2))
+  })
+
+  it('does not load household cards for a non-admin', async () => {
+    meMock.mockReturnValue({
+      status: 'signed-in',
+      me: { memberId: 'm1', householdId: 'h1', displayName: 'Riley', role: 'helper', color: '#2F7D4F' },
+    })
+    renderSettings()
+    await waitFor(() => expect(loadMyCardMock).toHaveBeenCalled())
+    expect(loadHouseholdCardsMock).not.toHaveBeenCalled()
+    expect(loadMembersMock).not.toHaveBeenCalled()
   })
 })

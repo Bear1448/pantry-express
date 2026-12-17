@@ -101,6 +101,30 @@ does.
 
 Run all of `supabase/tests/pantry_rls_test.sql` in the SQL Editor. Check that it finishes without errors.
 
+### `20261219000000_hidden_card.sql`
+
+After the offline-and-pantry migration, paste all of `supabase/migrations/20261219000000_hidden_card.sql`
+into the Supabase SQL Editor and run it once. It creates `hidden_card` and a small rate-limit
+counter table, both with RLS on and no grants to `authenticated` or `anon` at all -- the only way
+near either one is through `peek()`, `my_card()`, `household_cards()` and `mark_card_used()`, every
+one of which is `security definer` and never returns the spot.
+
+Run all of `supabase/tests/hidden_card_test.sql` in the SQL Editor. Check that it finishes without
+errors. Every id in that test is made up -- it's the one place in the repo where that actually
+matters.
+
+Hiding the card for real is a separate, manual step, run by hand whenever you want to hide or
+re-hide it:
+
+```powershell
+node --env-file=.env.local scripts/members.mjs hide-card pantry_item "<item name>"
+node --env-file=.env.local scripts/members.mjs hide-card recipe "<recipe title>"
+node --env-file=.env.local scripts/members.mjs hide-card plan_entry "<YYYY-MM-DD>"
+```
+
+It looks up the row, clears any earlier find and use, and prints only "Hidden." -- the name you
+type is never stored anywhere in the repo, only in the live database.
+
 ## Add the family
 
 Once the households migration is applied:
