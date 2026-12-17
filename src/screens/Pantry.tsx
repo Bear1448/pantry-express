@@ -83,7 +83,8 @@ function PantryBody({ weekStart, data }: { weekStart: string; data: Page }) {
 
   return (
     <>
-      <p className="mb-3 text-[13px] text-ink-2">Tap a chip to cycle Have, Low and Out.</p>
+      {/* ink, not ink-2: this line sits in the band's overlap zone, where ink-2 fails contrast (see TabHeader.tsx) */}
+      <p className="mb-3 text-[13px] text-ink">Tap a chip to cycle Have, Low and Out.</p>
       <Button variant="pill" className="mb-4 w-full" disabled={busy} onClick={() => void handleAddLow()}>
         {busy ? 'Adding…' : 'Add Low and Out to the list'}
       </Button>

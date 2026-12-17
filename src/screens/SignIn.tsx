@@ -112,7 +112,7 @@ export function SignIn() {
         <header className="rounded-b-[32px] bg-basil px-5 pt-12 pb-10">
           <Wordmark />
         </header>
-        <div className="relative -mt-8 min-h-[50dvh] rounded-t-[32px] bg-paper px-5 pb-10 pt-8">
+        <main className="relative -mt-8 min-h-[50dvh] rounded-t-[32px] bg-paper px-5 pb-10 pt-8">
           <h1 className="mb-5 text-center font-display text-2xl font-extrabold text-ink">Who's here?</h1>
           {rosterError && <p className="text-center text-tomato">{rosterError}</p>}
           {!rosterError && roster === null && <p className="text-center text-ink-2">Loading…</p>}
@@ -140,7 +140,7 @@ export function SignIn() {
               )
             })}
           </div>
-        </div>
+        </main>
       </div>
     )
   }
@@ -155,7 +155,7 @@ export function SignIn() {
         <span className="font-display text-base font-extrabold text-white">Pantry Express</span>
       </header>
 
-      <div className="flex flex-col items-center px-5 pt-3 pb-4">
+      <main className="flex flex-col items-center px-5 pt-3 pb-4">
         <button
           type="button"
           onClick={() => {
@@ -215,7 +215,7 @@ export function SignIn() {
         >
           {signingIn ? 'Signing in…' : "Let's eat"}
         </Button>
-      </div>
+      </main>
     </div>
   )
 }

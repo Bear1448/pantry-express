@@ -124,7 +124,7 @@ function RecipeBody({
           <p className="mb-2 text-[13px] text-ink-2">Some amounts are for the original {recipe.servings} servings.</p>
         )}
         {ingredients.length === 0 ? (
-          <p className="text-[15px] text-ink-2">No ingredients yet.</p>
+          <p className="text-[15px] text-ink-2">No ingredients yet. Edit recipe to add some.</p>
         ) : (
           <ul className="divide-y divide-line">
             {ingredients.map((ing) => (
@@ -137,7 +137,7 @@ function RecipeBody({
       <Card className="mb-3 border border-line p-4">
         <h3 className="mb-2 font-display text-[19px] font-extrabold">Steps</h3>
         {recipe.steps.length === 0 ? (
-          <p className="text-[15px] text-ink-2">No steps yet.</p>
+          <p className="text-[15px] text-ink-2">No steps yet. Edit recipe to add some.</p>
         ) : (
           <ol className="list-decimal space-y-2 pl-5 text-[15px]">
             {recipe.steps.map((step, i) => (
