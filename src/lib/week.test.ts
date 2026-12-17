@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromDateKey, nextDateKey, pickRotationRecipe, shiftWeek, toDateKey, weekDates, weekStartKey } from './week'
+import { fromDateKey, nextDateKey, pickRotationRecipe, shiftDateKey, shiftWeek, toDateKey, weekDates, weekStartKey } from './week'
 
 describe('toDateKey / fromDateKey', () => {
   it('round-trips a date', () => {
@@ -90,6 +90,20 @@ describe('nextDateKey', () => {
 
   it('crosses a year', () => {
     expect(nextDateKey('2026-12-31')).toBe('2027-01-01')
+  })
+})
+
+describe('shiftDateKey', () => {
+  it('moves forward, crossing a month', () => {
+    expect(shiftDateKey('2026-02-27', 3)).toBe('2026-03-02')
+  })
+
+  it('moves backward, crossing a year', () => {
+    expect(shiftDateKey('2027-01-02', -5)).toBe('2026-12-28')
+  })
+
+  it('zero is a no-op', () => {
+    expect(shiftDateKey('2026-12-13', 0)).toBe('2026-12-13')
   })
 })
 

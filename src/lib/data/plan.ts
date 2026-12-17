@@ -71,6 +71,27 @@ async function loadLastPlanned(recipeIds: string[], weekStart: string) {
   return lastPlanned
 }
 
+// Last date each member had a try-it night before this week, for suggestWeek's rotation --
+// same shape and reasoning as loadLastPlanned above, just keyed by cook_id on a try_it row
+// instead of recipe_id.
+export async function loadLastTriedAt(memberIds: string[], weekStart: string) {
+  const lastTried = new Map<string, string | null>(memberIds.map((id) => [id, null]))
+  if (memberIds.length === 0) return lastTried
+  const { data } = await supabase
+    .from('plan_entries')
+    .select('cook_id,date')
+    .in('cook_id', memberIds)
+    .eq('try_it', true)
+    .lt('date', weekStart)
+    .order('date', { ascending: false })
+    .returns<{ cook_id: string; date: string }[]>()
+    .throwOnError()
+  for (const row of data) {
+    if (lastTried.get(row.cook_id) === null) lastTried.set(row.cook_id, row.date)
+  }
+  return lastTried
+}
+
 // A set meal can keep pointing at a recipe that's since been retired or is still an AI draft;
 // only an active recipe can actually fill a night.
 async function loadActiveRecipeIds(recipeIds: string[]) {
@@ -124,6 +145,22 @@ export async function loadWeekPage(householdId: string, weekStart: string) {
     loadMembers(),
   ])
   return { entries, recipes, members }
+}
+
+// Recent dinners, newest first, for the Ask screen's {{recent}} placeholder. Nulls out
+// recipe_id in the filter so a leftovers or eat-out night (recipe_id can still be set on a
+// leftovers row) is never silently dropped from the list by accident.
+export async function loadRecentCookedRecipeIds(sinceDate: string) {
+  const { data } = await supabase
+    .from('plan_entries')
+    .select('recipe_id,date')
+    .not('recipe_id', 'is', null)
+    .not('cooked_at', 'is', null)
+    .gte('date', sinceDate)
+    .order('date', { ascending: false })
+    .returns<{ recipe_id: string; date: string }[]>()
+    .throwOnError()
+  return data
 }
 
 export async function savePlanEntry(id: string, fields: Partial<PlanEntryFields>) {

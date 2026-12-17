@@ -12,6 +12,7 @@ import { useMe, type Me } from '../lib/me'
 import { loadWeekPage, markCooked, savePlanEntry, type PlanEntry, type PlanKind } from '../lib/data/plan'
 import { rate } from '../lib/data/recipes'
 import { buildRecipeList } from '../lib/data/list'
+import { applySuggestion, loadSuggestPage, rerollNight } from '../lib/data/suggest'
 import type { MemberSummary } from '../lib/data/members'
 import { memberColorForWhiteText } from '../lib/memberColor'
 import { fromDateKey, nextDateKey, shiftWeek, todayKey, weekDates, weekStartKey } from '../lib/week'
@@ -101,6 +102,11 @@ function WeekBody({
   const [buildBusy, setBuildBusy] = useState(false)
   const [buildError, setBuildError] = useState('')
   const [buildDone, setBuildDone] = useState(false)
+  const [suggestBusy, setSuggestBusy] = useState(false)
+  const [suggestError, setSuggestError] = useState('')
+  const [rerollDate, setRerollDate] = useState<string | null>(null)
+  const [rerollError, setRerollError] = useState('')
+  const canSuggest = me.role !== 'helper'
   const { recipes, members } = data
   const today = todayKey()
   const todayRowRef = useRef<HTMLLIElement>(null)
@@ -136,6 +142,34 @@ function WeekBody({
       setBuildError("We couldn't build the list. Check your connection and try again.")
     } finally {
       setBuildBusy(false)
+    }
+  }
+
+  // Suggest a week only fills nights that are still blank (suggestWeek's own rule 1), so this
+  // is safe to tap again after someone's planned a few nights by hand.
+  async function handleSuggest() {
+    setSuggestBusy(true)
+    setSuggestError('')
+    try {
+      const page = await loadSuggestPage(me.householdId, weekStart)
+      for (const updated of await applySuggestion(weekStart, page, Date.now())) updateEntry(updated)
+    } catch {
+      setSuggestError("We couldn't save that. Check your connection and try again.")
+    } finally {
+      setSuggestBusy(false)
+    }
+  }
+
+  async function handleReroll(date: string) {
+    setRerollDate(date)
+    setRerollError('')
+    try {
+      const page = await loadSuggestPage(me.householdId, weekStart)
+      updateEntry(await rerollNight(weekStart, page, date, Date.now()))
+    } catch {
+      setRerollError("We couldn't save that. Check your connection and try again.")
+    } finally {
+      setRerollDate(null)
     }
   }
 
@@ -225,6 +259,22 @@ function WeekBody({
         </p>
       )}
 
+      {canSuggest && (
+        <Button variant="secondary" className="mb-3 w-full" disabled={suggestBusy} onClick={() => void handleSuggest()}>
+          {suggestBusy ? 'Suggesting…' : 'Suggest a week'}
+        </Button>
+      )}
+      {suggestError && (
+        <p role="alert" className="mb-3 text-tomato">
+          {suggestError}
+        </p>
+      )}
+      {rerollError && (
+        <p role="alert" className="mb-3 text-tomato">
+          {rerollError}
+        </p>
+      )}
+
       {visibleDates.length === 0 && <Card className="p-4">No nights are yours this week.</Card>}
 
       <ul className="space-y-2">
@@ -251,6 +301,16 @@ function WeekBody({
                   onSaved={(updated) => afterCooked(updated, Boolean(entry.cooked_at))}
                   onClose={() => setOpenDate(null)}
                 />
+              )}
+              {canSuggest && entry.kind === 'recipe' && !entry.try_it && !entry.cooked_at && openDate !== date && (
+                <button
+                  type="button"
+                  disabled={rerollDate === date}
+                  onClick={() => void handleReroll(date)}
+                  className="ml-[52px] mt-1 min-h-11 text-[13px] font-semibold text-ink-2 underline"
+                >
+                  {rerollDate === date ? 'Re-rolling…' : 'Re-roll'}
+                </button>
               )}
               {leftoverOffer?.to.date === date && (
                 <Card className="mt-2 border border-dashed border-line bg-saffron-tint p-4">

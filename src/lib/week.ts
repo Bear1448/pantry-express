@@ -46,6 +46,12 @@ export function nextDateKey(dateKey: string): string {
   return toDateKey(date)
 }
 
+export function shiftDateKey(dateKey: string, days: number): string {
+  const date = fromDateKey(dateKey)
+  date.setDate(date.getDate() + days)
+  return toDateKey(date)
+}
+
 // Picks the rotation's least-recently-made recipe: never made beats made, and of two made
 // recipes the one made longer ago wins. Ties (including "never made" ties) keep the first
 // recipe in the rotation, so the pick is stable across calls.
