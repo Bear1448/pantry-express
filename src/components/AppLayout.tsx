@@ -1,5 +1,6 @@
 import { Outlet, useLocation } from 'react-router'
 import { BottomNav } from './BottomNav'
+import { HowItWorksSheet } from './HowItWorksSheet'
 
 // the screen tint lives here, not on each screen: main is the element with a real
 // flex-resolved height, so its background always reaches the bottom of the screen
@@ -21,6 +22,7 @@ export function AppLayout() {
         <Outlet />
       </main>
       <BottomNav />
+      <HowItWorksSheet />
     </div>
   )
 }
