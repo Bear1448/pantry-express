@@ -1,28 +1,80 @@
 # Status
 
-Steps 03, 04, 05, 06, 07, 07b and 08 are built locally. Next up is step 04 UI review, step 05
-review, step 06 review, step 07 review, step 07b review, step 08 review, then migrations 02
-through 08 in order.
+Steps 03 through 09 are built locally; migrations 01 through 08 are applied to live Supabase. Next
+up is step 04 UI review, step 05 review, step 06 review, step 07 review, step 07b review, step 08
+review, step 09 (this step's) review, then the actual launch (`docs/RUNBOOK.md` → Launch).
 
 | Step | What | Status |
 | --- | --- | --- |
 | 01 | Setup: app shell, PWA, Supabase, PIN sign-in, deploy | **Done** |
 | 01b | Design pass: Market Fresh look, fonts, base components, `npm run shots` | **Done** |
 | 01c | Pop pass: tab colors, backgrounds, friendlier copy | **Done** |
-| 02 | Items and stores | Reviewed, pending migration |
-| 03 | Recipe box, ingredient parsing, item matching and scaling | Built, pending migration |
-| 04 | JSON-LD link import, paste fallback, review and new item categories | Pending UI review and migration |
-| 05 | Weekly plan | Built, pending review and migration |
-| 06 | Shopping list and item merging | Built, pending review and migration |
-| 07 | Offline and pantry | Built, pending review and migration |
-| 07b | The hidden card | Built, pending review and migration |
-| 08 | Free helpers: suggestions and copy-paste AI | Built, pending review and migration |
-| 09 | Launch and two-week trial | To do |
+| 02 | Items and stores | Reviewed, migration applied |
+| 03 | Recipe box, ingredient parsing, item matching and scaling | Built, migration applied |
+| 04 | JSON-LD link import, paste fallback, review and new item categories | Pending UI review, migration applied |
+| 05 | Weekly plan | Built, pending review, migration applied |
+| 06 | Shopping list and item merging | Built, pending review, migration applied |
+| 07 | Offline and pantry | Built, pending review, migration applied |
+| 07b | The hidden card | Built, pending review, migration applied |
+| 08 | Free helpers: suggestions and copy-paste AI | Built, pending review, migration applied |
+| 09 | Launch and two-week trial | Built locally, pending review, deploy and the trial itself |
 
 ## Applied migrations
 
 - `20261215000000_households_members.sql`: households, members, RLS, `sign_in_roster()`.
   Applied, RLS test passed, and the family has been added with `scripts/members.mjs`.
+- `20261215010000_items_and_stores.sql`: items, categories, stores, store_aisles; 161 starter
+  items seeded. Applied.
+- `20261215020000_recipes.sql`: recipes, recipe_ingredients, ratings. Applied.
+- `20261215030000_recipe_import.sql`: adds source, image and total-minutes fields to recipes.
+  Applied.
+- `20261216000000_weekly_plan.sql`: `members.tries_cooking`, `set_meals`, `plan_entries`. Applied.
+- `20261217000000_shopping_list.sql`: `list_items`, `ensure_staples()`, `rebuild_recipe_list()`,
+  realtime on. Applied.
+- `20261218000000_offline_and_pantry.sql`: `pantry`, `set_pantry_status()`, `add_low_to_list()`.
+  Applied.
+- `20261219000000_hidden_card.sql`: `hidden_card`, its rate limit, `peek()`/`my_card()`/
+  `household_cards()`/`mark_card_used()`. Applied. The real card hasn't been hidden yet
+  (`scripts/members.mjs hide-card`, run whenever Jake's ready).
+- `20261220000000_free_helpers.sql`: `recipe_stats`, `preferences`, `ai_drafts`,
+  `save_ai_recipe()`. Applied.
+
+## Step 09 handoff
+
+No new migration this step -- everything here is app code, config, or docs.
+
+- [x] Keep-alive: `api/keep-alive.ts` calls `sign_in_roster()` with the publishable key (it's
+  already open to `anon`, same as the sign-in screen). `vercel.json` adds a daily Vercel cron
+  (13:00 UTC) that hits it, and `vite.config.ts` serves it in dev the same way import-recipe is.
+- [x] Change my PIN: a new section on Settings, right under Likes & dislikes. Re-checks the
+  current PIN with a real sign-in call before saving the new one (so the person at the keypad
+  has to actually know it), enforces the same 4-to-6-digit/6-for-admins rule as
+  `scripts/members.mjs` (`pinRuleError()` in `src/lib/pin.ts`, shared and tested), and shows the
+  same friendly errors as the sign-in screen.
+- [x] How it works: `src/components/HowItWorksSheet.tsx`, mounted once in `AppLayout` so it
+  covers every authenticated screen. Shown the first time each member's `localStorage` doesn't
+  have their flag set (`src/lib/howItWorks.ts`), never again after "Got it" on that device.
+- [x] Local Lighthouse (accessibility, phone-size) plus an axe-core pass across every signed-in
+  screen caught two real bugs, now fixed: the sign-in screen had no `<main>` landmark (it sits
+  outside `AppLayout`, which is where the rest of the app gets one), and Pantry's "Tap a chip…"
+  hint used `text-ink-2` in `TabHeader`'s overlap zone, where `TabHeader.tsx` already notes ink-2
+  fails 4.5:1 against every band color. Re-ran clean after both fixes; the live site still needs
+  its own Lighthouse run post-deploy (`docs/RUNBOOK.md` → Launch).
+- [x] Empty states: RecipeDetail's "No ingredients yet." and "No steps yet." now say to edit the
+  recipe to add some. Everything else already said what to do next from earlier steps' reviews.
+- [x] `docs/TRIAL.md`: the two-week log template, for Jake to fill in by hand.
+- [x] Claude Code review and local screenshot checks at both phone sizes (`npm run shots`),
+  including the how-it-works sheet and the change-PIN flow.
+- [ ] Codex review
+- [ ] Deploy, then run through `docs/RUNBOOK.md` → Launch (confirm the cron, turn on GitHub
+  secret scanning, run Lighthouse against the live site, add the app to every phone, change
+  everyone's PIN off the one `members.mjs add` set, then mark this row "Launched" with today's
+  date and the trial end date two weeks out).
+- Picked: Change my PIN lives inline on Settings, not a separate screen or its own keypad --
+  there's no modal/keypad component shared outside SignIn.tsx yet, and three plain number fields
+  are simple enough for the family. The how-it-works sheet is scoped to the member, not the
+  device, since more than one person signs in on the same phone.
+- No live changes.
 
 ## Step 08 handoff
 

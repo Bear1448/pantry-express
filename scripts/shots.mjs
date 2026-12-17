@@ -568,6 +568,10 @@ async function shootSignedInScreens(browser, base, viewport) {
   await typePin(page, ['1', '2', '3', '4'])
   await page.getByRole('button', { name: "Let's eat" }).click()
   await page.waitForURL('**/week')
+  // the how-it-works sheet shows once per person per device, before anything else
+  await page.getByRole('heading', { name: 'Welcome, Sam' }).waitFor()
+  await shoot(page, '03a-how-it-works', viewport)
+  await page.getByRole('button', { name: 'Got it' }).click()
   await page.getByText('Week of').waitFor()
   await shoot(page, '04-week', viewport)
 
@@ -709,6 +713,15 @@ async function shootSignedInScreens(browser, base, viewport) {
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('heading', { name: 'Settings' }).waitFor()
   await shoot(page, '09-settings', viewport)
+
+  // Change my PIN: current PIN re-checked against sign-in before the new one is saved
+  await page.getByLabel('Current PIN').fill('123456')
+  await page.getByLabel('New PIN', { exact: true }).fill('482913')
+  await page.getByLabel('New PIN again').fill('482913')
+  await shoot(page, '09-settings-change-pin', viewport)
+  await page.getByRole('button', { name: 'Change PIN' }).click()
+  await page.getByRole('button', { name: 'Changed' }).waitFor()
+  await shoot(page, '09-settings-change-pin-saved', viewport)
 
   // the page title is an h1; the row we clicked also has an h2 with the same words, and a
   // client-side transition into a lazy-loaded route keeps showing the old page until its chunk

@@ -22,6 +22,11 @@ Every push to `main` deploys.
 In the Supabase dashboard → Authentication → Settings → Site URL, set it to the Vercel address
 (`https://<project>.vercel.app`). Without this, sign-in from the deployed app won't work right.
 
+`vercel.json` also registers a daily cron (`/api/keep-alive`, 13:00 UTC) so the free Supabase
+project doesn't pause over a quiet week — nothing extra to set up for it, but Vercel's Hobby plan
+only fires crons against the Production deployment, so it won't run until the first real deploy
+(not a preview) lands. Check Project → Cron Jobs in the Vercel dashboard to see it listed.
+
 ## Add to home screen
 
 **iPhone / iPad (Safari):** open the site → Share icon → Add to Home Screen.

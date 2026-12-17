@@ -146,6 +146,34 @@ node --env-file=.env.local scripts/members.mjs set-role Sam admin
 - PINs are 4 to 6 digits. Admins must use 6.
 - The script never prints a PIN back, including on `list` and `reset-pin`.
 
+## Launch (step 09)
+
+Nothing above has been deployed by an agent — that's always your call. Once the step 09 build
+looks good locally (`npm run build`, `npm run test`, screens checked at 390px):
+
+1. Deploy following `docs/DEPLOY.md` (first deploy, or just push to `main` if it's already live).
+2. Vercel dashboard → Project → Cron Jobs: confirm `/api/keep-alive` is listed, scheduled daily.
+   Visit `https://<project>.vercel.app/api/keep-alive` once by hand and check it returns
+   `{"ok":true}`.
+3. GitHub → the repo → Settings → Code security and analysis → turn on "Secret scanning" and
+   "Push protection" (the last open box in `docs/STATUS.md`'s setup checklist).
+4. Run the phone-size Lighthouse check against the live site:
+
+   ```powershell
+   npx lighthouse https://<project>.vercel.app/signin --preset=mobile --only-categories=accessibility --view
+   ```
+
+   Sign in on the opened tab and rerun it against `.../week` to check a signed-in screen too.
+   Fix anything it flags before calling the step done — accessibility should read 100, and the
+   browser console (DevTools, while poking around) should show no errors.
+5. Open the live site on every phone in the house and add it to the home screen
+   (`docs/DEPLOY.md` → Add to home screen). Sign in once each — the how-it-works sheet shows
+   itself the first time per person, per phone.
+6. In Settings → Change my PIN, swap the PIN each person was added with
+   (`scripts/members.mjs add`) for one only they know.
+7. Update `docs/STATUS.md`: mark step 09 "Launched" with today's date and the trial end date
+   (two weeks out), and start filling in `docs/TRIAL.md` day by day.
+
 ## Turn off public sign-ups
 
 Supabase dashboard → Authentication → Settings (Auth) → turn off "Allow new users to sign up".
