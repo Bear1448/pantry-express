@@ -5,9 +5,8 @@ function line(overrides: Partial<IngredientLine> & Pick<IngredientLine, 'recipe_
   return { item_id: null, name: 'Onion', qty: 1, unit: 'each', ...overrides }
 }
 
-// mergeList is Jake's to write (see AGENTS.md). These cases are the spec from
-// prompts/06-shopping-list.md; unskip once it's implemented.
-describe.skip('mergeList', () => {
+// These cases are the spec from prompts/06-shopping-list.md.
+describe('mergeList', () => {
   it('adds the same item in the same unit', () => {
     const result = mergeList([
       line({ item_id: 'onion', name: 'Onion', qty: 2, unit: 'each', recipe_id: 'tacos' }),

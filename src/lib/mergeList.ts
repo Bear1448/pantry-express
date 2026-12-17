@@ -1,3 +1,5 @@
+import { formatQty, isCounted } from './scale'
+
 // One already-scaled ingredient line heading into this week's list, from one recipe night.
 export interface IngredientLine {
   item_id: string | null
@@ -23,12 +25,69 @@ export interface MergedLine {
   from_recipe_ids: string[]
 }
 
+// No unit on a group's lines (or "", never happens) is its own group, same as any other
+// unit string -- two lines with no unit at all still add together.
+const NO_UNIT = '\u0000'
+
+// Sums a group of lines that all share one unit. A counted unit (scale.ts's isCounted)
+// rounds up only here, once everything's added, never per line -- and never below 1, same
+// as scaleQty. Returns null when nothing in the group had a quantity at all.
+function sumGroup(lines: IngredientLine[], unit: string | null): number | null {
+  const qtys = lines.map((l) => l.qty).filter((q): q is number => q != null)
+  if (qtys.length === 0) return null
+  const total = qtys.reduce((a, b) => a + b, 0)
+  return isCounted(unit) ? Math.max(1, Math.ceil(total - 1e-9)) : total
+}
+
 // Adds same-item, same-unit lines together (2 onion + 1 onion = 3 onion); an item whose
 // lines don't share a unit keeps every amount, folded into text instead of qty/unit; a
 // counted unit (scale.ts's isCounted) rounds up only once everything's been added, not line
 // by line; an unmatched line (item_id null) is never merged, not even with another
 // unmatched line for the same name. See mergeList.test.ts for the exact cases.
-// TODO(jake): write the merge.
-export function mergeList(_lines: IngredientLine[]): MergedLine[] {
-  throw new Error('not implemented')
+export function mergeList(lines: IngredientLine[]): MergedLine[] {
+  // Keeps each group (one per matched item, one per unmatched line) at the position it
+  // first appeared, the same order recipes showed up in the plan.
+  const order: ({ kind: 'unmatched'; line: IngredientLine } | { kind: 'matched'; item_id: string; lines: IngredientLine[] })[] = []
+  const byItemId = new Map<string, { kind: 'matched'; item_id: string; lines: IngredientLine[] }>()
+
+  for (const line of lines) {
+    if (line.item_id === null) {
+      order.push({ kind: 'unmatched', line })
+      continue
+    }
+    const existing = byItemId.get(line.item_id)
+    if (existing) {
+      existing.lines.push(line)
+    } else {
+      const group = { kind: 'matched' as const, item_id: line.item_id, lines: [line] }
+      byItemId.set(line.item_id, group)
+      order.push(group)
+    }
+  }
+
+  return order.map((entry) => {
+    if (entry.kind === 'unmatched') {
+      const { item_id, name, qty, unit, recipe_id } = entry.line
+      return { item_id, text: name, qty, unit, from_recipe_ids: [recipe_id] }
+    }
+
+    const { item_id, lines: itemLines } = entry
+    const name = itemLines[0].name
+    const from_recipe_ids = itemLines.map((l) => l.recipe_id)
+    const unitKeys = [...new Set(itemLines.map((l) => l.unit ?? NO_UNIT))]
+
+    if (unitKeys.length === 1) {
+      const unit = unitKeys[0] === NO_UNIT ? null : unitKeys[0]
+      return { item_id, text: name, qty: sumGroup(itemLines, unit), unit, from_recipe_ids }
+    }
+
+    const parts = unitKeys.map((key) => {
+      const unit = key === NO_UNIT ? null : key
+      const subgroup = itemLines.filter((l) => (l.unit ?? NO_UNIT) === key)
+      const sum = sumGroup(subgroup, unit)
+      const amount = sum == null ? '' : formatQty(sum)
+      return unit ? `${amount} ${unit}`.trim() : amount
+    })
+    return { item_id, text: `${name}: ${parts.join(' + ')}`, qty: null, unit: null, from_recipe_ids }
+  })
 }

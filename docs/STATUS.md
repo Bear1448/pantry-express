@@ -1,8 +1,7 @@
 # Status
 
-Steps 03, 04, 05 and 06 are built locally. Step 06 is blocked on Jake writing
-`src/lib/mergeList.ts` (see its handoff below). Next up is step 04 UI review, step 05
-review, step 06 review, then migrations 02 through 06 in order.
+Steps 03, 04, 05 and 06 are built locally. Next up is step 04 UI review, step 05 review,
+step 06 review, then migrations 02 through 06 in order.
 
 | Step | What | Status |
 | --- | --- | --- |
@@ -13,7 +12,7 @@ review, step 06 review, then migrations 02 through 06 in order.
 | 03 | Recipe box, ingredient parsing, item matching and scaling | Built, pending migration |
 | 04 | JSON-LD link import, paste fallback, review and new item categories | Pending UI review and migration |
 | 05 | Weekly plan | Built, pending review and migration |
-| 06 | Shopping list and item merging | Built, blocked on `mergeList.ts`, pending review and migration |
+| 06 | Shopping list and item merging | Built, pending review and migration |
 | 07 | Offline and pantry | To do |
 | 07b | The hidden card | To do |
 | 08 | Free helpers: suggestions and copy-paste AI | To do |
@@ -26,10 +25,11 @@ review, step 06 review, then migrations 02 through 06 in order.
 
 ## Step 06 handoff
 
-- [ ] **Blocked on Jake:** `src/lib/mergeList.ts` is written (types, the `mergeList()` signature with
-  a TODO, and its test cases in a `describe.skip` block per your note) but the merge itself just
-  throws. Building the list calls it and will fail until it's implemented; everything else is
-  wired up and ready around it.
+- [x] `src/lib/mergeList.ts` is written and tested (6 cases, matching the spec in
+  `prompts/06-shopping-list.md`): same item and unit add; an item whose lines don't share a
+  unit keeps every amount, folded into its line's text; a counted unit rounds up only once
+  everything's added; an unmatched line never merges, even with another unmatched line for
+  the same name.
 - [x] Build list (This Week and List) scales each still-to-cook recipe night's ingredients to its
   headcount, hands them to `mergeList`, and replaces the week's `recipe` lines in one transaction
   (`rebuild_recipe_list`). Leftovers, eat out, skip and unplanned nights are skipped, and so is a
@@ -50,8 +50,8 @@ review, step 06 review, then migrations 02 through 06 in order.
 - [ ] After 05, apply `supabase/migrations/20261217000000_shopping_list.sql`. Adds `list_items`
   with RLS (open to every household member, no cook/admin gate -- the list's for whoever's in the
   store), `ensure_staples()` and `rebuild_recipe_list()`, and turns on realtime for the table
-  (`replica identity full`, added to `supabase_realtime`). No RLS test yet -- add one alongside the
-  mergeList fix, since right now there's no way to build a real list to test against.
+  (`replica identity full`, added to `supabase_realtime`). No RLS test yet -- add one before this
+  applies.
 - Picked: everyone in the household can build the list, check lines off, mark "have it" and add or
   remove a line -- no cook/admin gate, since the list is for whoever's actually in the store
   (same reasoning as the plan's open blank-skeleton insert). Tapping to check a line, not swiping:

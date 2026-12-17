@@ -56,7 +56,7 @@ real recipes and pasted text throw at it (unicode fractions, odd spacing, missin
 
 - `src/lib/ingredientLine.ts`: parse one line like "1 1/2 cups chopped onion" (step 03, done)
 - `src/lib/jsonld.ts`: read schema.org `Recipe` JSON-LD out of a page (step 04)
-- `src/lib/mergeList.ts`: merge ingredient lines into list lines (step 06)
+- `src/lib/mergeList.ts`: merge ingredient lines into list lines (step 06, done)
 - `src/lib/canMake.ts`: "what can we make" scoring (v2)
 
 ## Stack
