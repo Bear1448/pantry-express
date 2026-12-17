@@ -48,10 +48,20 @@ const recipeColumns =
 const ingredientColumns = 'id,recipe_id,sort_order,raw_text,qty,unit,item_id,note,optional'
 const ratingColumns = 'id,recipe_id,member_id,score,note,cooked_on'
 
+interface RecipeStatsRow {
+  recipe_id: string
+  times_made: number
+  last_made: string | null
+  score: number
+}
+
 // Retired recipes don't show up in normal browsing at all yet (no step builds that screen);
-// drafts (AI answers waiting on Accept) only show through the AI drafts filter.
+// drafts (AI answers waiting on Accept) only show through the AI drafts filter. recipe_stats
+// (a view, step 08) gives times made, last made and the family's score; itemIds -- every
+// ingredient line's matched item, deduped -- feeds suggestWeek's "mostly on hand" rule and
+// nothing else, so an unmatched line just leaves the list short.
 export async function loadRecipes() {
-  const [{ data: recipes }, { data: ratings }] = await Promise.all([
+  const [{ data: recipes }, { data: stats }, { data: ingredients }] = await Promise.all([
     supabase
       .from('recipes')
       .select(recipeColumns)
@@ -59,14 +69,18 @@ export async function loadRecipes() {
       .order('title')
       .returns<Recipe[]>()
       .throwOnError(),
-    supabase.from('ratings').select('recipe_id,score,cooked_on').returns<Rating[]>().throwOnError(),
+    supabase.from('recipe_stats').select('recipe_id,times_made,last_made,score').returns<RecipeStatsRow[]>().throwOnError(),
+    supabase.from('recipe_ingredients').select('recipe_id,item_id').not('item_id', 'is', null).returns<{ recipe_id: string; item_id: string }[]>().throwOnError(),
   ])
   return recipes.map((recipe) => {
-    const own = ratings.filter((r) => r.recipe_id === recipe.id)
+    const recipeStats = stats.find((s) => s.recipe_id === recipe.id)
+    const itemIds = [...new Set(ingredients.filter((i) => i.recipe_id === recipe.id).map((i) => i.item_id))]
     return {
       ...recipe,
-      timesCooked: new Set(own.map((r) => r.cooked_on)).size,
-      ratedUp: own.some((r) => r.score === 1),
+      timesMade: recipeStats?.times_made ?? 0,
+      lastMade: recipeStats?.last_made ?? null,
+      score: recipeStats?.score ?? 0,
+      itemIds,
     }
   })
 }
@@ -133,6 +147,26 @@ export async function saveRecipe(
       p_steps: fields.steps,
       p_notes: fields.notes,
       p_lines: lines,
+    })
+    .single<Recipe>()
+    .throwOnError()
+  return data
+}
+
+// Accepting an AI draft: save_ai_recipe() (the migration's one write path for this) always
+// creates a brand new recipe, source 'ai' and status 'draft' -- it never edits an existing one.
+export async function saveAiRecipeDraft(fields: RecipeFields & { total_minutes: number | null }, lines: RecipeIngredientFields[]) {
+  const { data } = await supabase
+    .rpc('save_ai_recipe', {
+      p_title: fields.title,
+      p_servings: fields.servings,
+      p_difficulty: fields.difficulty,
+      p_makes_leftovers: fields.makes_leftovers,
+      p_tags: fields.tags,
+      p_steps: fields.steps,
+      p_notes: fields.notes,
+      p_lines: lines,
+      p_total_minutes: fields.total_minutes,
     })
     .single<Recipe>()
     .throwOnError()

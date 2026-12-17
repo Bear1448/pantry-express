@@ -8,16 +8,26 @@ import { SettingsData } from '../components/SettingsPage'
 import { CheckIcon, PlusIcon } from '../components/icons'
 import { useCardLongPress } from '../lib/cardFound'
 import { loadRecipes } from '../lib/data/recipes'
+import { isHaventHadInAWhile } from '../lib/recipeStats'
+import { fromDateKey, todayKey } from '../lib/week'
 
 type RecipeSummary = Awaited<ReturnType<typeof loadRecipes>>[number]
-type Filter = 'all' | 'make-again' | 'new' | 'ai-drafts'
+type Filter = 'all' | 'make-again' | 'stale' | 'new' | 'ai-drafts'
 
 const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'make-again', label: 'Make again' },
+  { id: 'stale', label: "Haven't had in a while" },
   { id: 'new', label: 'New' },
   { id: 'ai-drafts', label: 'AI drafts' },
 ]
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function lastMadeLabel(lastMade: string) {
+  const date = fromDateKey(lastMade)
+  return `${MONTH_NAMES[date.getMonth()]} ${date.getDate()}`
+}
 
 const addButton =
   'flex min-h-[46px] items-center justify-center rounded-full bg-saffron px-5 text-[15px] font-semibold text-ink'
@@ -56,8 +66,9 @@ function RecipeList({ recipes }: { recipes: RecipeSummary[] }) {
     .filter((r) => !term || r.title.toLowerCase().includes(term))
     .filter((r) => !tag || r.tags.includes(tag))
     .filter((r) => {
-      if (filter === 'make-again') return r.ratedUp
-      if (filter === 'new') return r.timesCooked === 0
+      if (filter === 'make-again') return r.score > 0
+      if (filter === 'stale') return isHaventHadInAWhile(r, todayKey())
+      if (filter === 'new') return r.timesMade === 0
       return true
     })
 
@@ -132,7 +143,11 @@ function RecipeCard({ recipe: r }: { recipe: RecipeSummary }) {
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
           <span className="rounded-lg bg-paper px-2 py-1 font-semibold capitalize">{r.difficulty}</span>
-          <span>{r.timesCooked > 0 ? `Cooked ${r.timesCooked} time${r.timesCooked === 1 ? '' : 's'}` : 'Not cooked yet'}</span>
+          <span>
+            {r.timesMade > 0
+              ? `Made ${r.timesMade} time${r.timesMade === 1 ? '' : 's'}${r.lastMade ? `, last on ${lastMadeLabel(r.lastMade)}` : ''}`
+              : 'Not cooked yet'}
+          </span>
           {r.makes_leftovers && <span>Makes leftovers</span>}
           {r.tags.map((t) => (
             <span key={t} className="rounded-lg bg-paper px-2 py-1">

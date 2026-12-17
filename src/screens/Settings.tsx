@@ -16,6 +16,9 @@ import {
   type MyCard,
 } from '../lib/data/hiddenCard'
 import { loadMembers, type MemberSummary } from '../lib/data/members'
+import { loadPreferences, saveMyPreferences } from '../lib/data/preferences'
+
+const field = 'mt-1 block w-full min-w-0 rounded-xl border border-line bg-paper p-2 text-sm font-normal placeholder:text-ink-2'
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -67,11 +70,92 @@ export function Settings() {
           </Link>
         )}
       </Card>
+      {me.status === 'signed-in' && <PreferencesSection me={me.me} />}
       {me.status === 'signed-in' && <CardsSection me={me.me} />}
       <Button variant="secondary" onClick={() => void handleSignOut()}>
         Sign out
       </Button>
     </TabHeader>
+  )
+}
+
+// Everyone's likes and dislikes feed the Ask screen's copy-paste prompts, so each person
+// keeps their own here rather than one admin typing for the whole house.
+function PreferencesSection({ me }: { me: Me }) {
+  const [draft, setDraft] = useState<{ likes: string; dislikes: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    loadPreferences()
+      .then((rows) => {
+        if (!active) return
+        const mine = rows.find((r) => r.member_id === me.memberId)
+        setDraft({ likes: mine?.likes ?? '', dislikes: mine?.dislikes ?? '' })
+      })
+      .catch(() => {
+        if (active) setDraft({ likes: '', dislikes: '' })
+      })
+    return () => {
+      active = false
+    }
+  }, [me.memberId])
+
+  if (!draft) return null
+
+  async function save() {
+    setBusy(true)
+    setError('')
+    setSaved(false)
+    try {
+      await saveMyPreferences(me.householdId, me.memberId, draft!)
+      setSaved(true)
+    } catch {
+      setError("We couldn't save that. Check your connection and try again.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card className="mb-4 border border-line px-4 py-4">
+      <h2 className="mb-1 font-display text-lg font-extrabold text-ink">Likes & dislikes</h2>
+      <p className="mb-3 text-[13px] text-ink-2">Feeds the Ask screen's copy-paste prompts.</p>
+      <label className="mb-3 block text-sm font-semibold">
+        What you like
+        <textarea
+          className={field}
+          rows={2}
+          value={draft.likes}
+          onChange={(e) => {
+            setSaved(false)
+            setDraft({ ...draft, likes: e.target.value })
+          }}
+        />
+      </label>
+      <label className="mb-3 block text-sm font-semibold">
+        What you don't like
+        <textarea
+          className={field}
+          rows={2}
+          value={draft.dislikes}
+          onChange={(e) => {
+            setSaved(false)
+            setDraft({ ...draft, dislikes: e.target.value })
+          }}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="mb-2 text-tomato">
+          {error}
+        </p>
+      )}
+      <Button disabled={busy} onClick={() => void save()}>
+        {busy ? 'Saving…' : saved ? 'Saved' : 'Save'}
+      </Button>
+    </Card>
   )
 }
 

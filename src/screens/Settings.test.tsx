@@ -8,13 +8,16 @@ vi.mock('../lib/supabase', () => ({
   supabase: { auth: { signOut: vi.fn() } },
 }))
 
-const { meMock, loadMyCardMock, loadHouseholdCardsMock, markCardUsedMock, loadMembersMock } = vi.hoisted(() => ({
-  meMock: vi.fn(),
-  loadMyCardMock: vi.fn(),
-  loadHouseholdCardsMock: vi.fn(),
-  markCardUsedMock: vi.fn(),
-  loadMembersMock: vi.fn(),
-}))
+const { meMock, loadMyCardMock, loadHouseholdCardsMock, markCardUsedMock, loadMembersMock, loadPreferencesMock, saveMyPreferencesMock } =
+  vi.hoisted(() => ({
+    meMock: vi.fn(),
+    loadMyCardMock: vi.fn(),
+    loadHouseholdCardsMock: vi.fn(),
+    markCardUsedMock: vi.fn(),
+    loadMembersMock: vi.fn(),
+    loadPreferencesMock: vi.fn(),
+    saveMyPreferencesMock: vi.fn(),
+  }))
 
 vi.mock('../lib/me', () => ({
   useMe: meMock,
@@ -26,6 +29,10 @@ vi.mock('../lib/data/hiddenCard', () => ({
 }))
 vi.mock('../lib/data/members', () => ({
   loadMembers: loadMembersMock,
+}))
+vi.mock('../lib/data/preferences', () => ({
+  loadPreferences: loadPreferencesMock,
+  saveMyPreferences: saveMyPreferencesMock,
 }))
 
 function renderSettings() {
@@ -42,9 +49,12 @@ beforeEach(() => {
   loadHouseholdCardsMock.mockReset()
   markCardUsedMock.mockReset()
   loadMembersMock.mockReset()
+  loadPreferencesMock.mockReset()
+  saveMyPreferencesMock.mockReset()
   loadMyCardMock.mockResolvedValue(null)
   loadHouseholdCardsMock.mockResolvedValue([])
   loadMembersMock.mockResolvedValue([])
+  loadPreferencesMock.mockResolvedValue([])
 })
 
 describe('Settings', () => {
@@ -119,6 +129,24 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Mark used' }))
 
     await waitFor(() => expect(screen.getAllByText(/USED/)).toHaveLength(2))
+  })
+
+  it("loads and saves this member's likes and dislikes", async () => {
+    const user = userEvent.setup()
+    meMock.mockReturnValue({
+      status: 'signed-in',
+      me: { memberId: 'm1', householdId: 'h1', displayName: 'Riley', role: 'cook', color: '#2F7D4F' },
+    })
+    loadPreferencesMock.mockResolvedValue([{ id: 'p1', member_id: 'm1', likes: 'tacos', dislikes: '' }])
+    saveMyPreferencesMock.mockResolvedValue({ id: 'p1', member_id: 'm1', likes: 'tacos, pizza', dislikes: '' })
+    renderSettings()
+    const likes = await screen.findByLabelText('What you like')
+    await waitFor(() => expect(likes).toHaveValue('tacos'))
+    await user.clear(likes)
+    await user.type(likes, 'tacos, pizza')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(saveMyPreferencesMock).toHaveBeenCalledWith('h1', 'm1', { likes: 'tacos, pizza', dislikes: '' }))
+    expect(await screen.findByRole('button', { name: 'Saved' })).toBeInTheDocument()
   })
 
   it('does not load household cards for a non-admin', async () => {

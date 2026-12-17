@@ -1,7 +1,8 @@
 # Status
 
-Steps 03, 04, 05, 06, 07 and 07b are built locally. Next up is step 04 UI review, step 05 review,
-step 06 review, step 07 review, step 07b review, then migrations 02 through 07b in order.
+Steps 03, 04, 05, 06, 07, 07b and 08 are built locally. Next up is step 04 UI review, step 05
+review, step 06 review, step 07 review, step 07b review, step 08 review, then migrations 02
+through 08 in order.
 
 | Step | What | Status |
 | --- | --- | --- |
@@ -15,13 +16,56 @@ step 06 review, step 07 review, step 07b review, then migrations 02 through 07b 
 | 06 | Shopping list and item merging | Built, pending review and migration |
 | 07 | Offline and pantry | Built, pending review and migration |
 | 07b | The hidden card | Built, pending review and migration |
-| 08 | Free helpers: suggestions and copy-paste AI | To do |
+| 08 | Free helpers: suggestions and copy-paste AI | Built, pending review and migration |
 | 09 | Launch and two-week trial | To do |
 
 ## Applied migrations
 
 - `20261215000000_households_members.sql`: households, members, RLS, `sign_in_roster()`.
   Applied, RLS test passed, and the family has been added with `scripts/members.mjs`.
+
+## Step 08 handoff
+
+- [x] Recipe memory: `recipe_stats` (a `security_invoker` view over `plan_entries` and
+  `ratings`, so it only ever shows what the caller's own RLS already lets them see) gives
+  times made, last made and the family's score. Recipes gets a "Haven't had in a while" chip
+  (score above 0, not made in 21+ days) alongside Make again, New and AI drafts, and cards now
+  read "Made 4 times, last on Nov 30".
+- [x] Suggest a week: `src/lib/suggestWeek.ts`, a pure function with a seeded PRNG (so a tie
+  breaks the same way for the same seed) implementing all six rules from the prompt, tests for
+  each one plus a determinism check. This Week gets a **Suggest a week** button (cooks and
+  admins only, same gate as the rest of the plan) that fills only the still-blank nights, and a
+  per-row **Re-roll** on an ordinary recipe night (not a try-it night, not already cooked).
+- [x] Copy-paste AI helper: `src/lib/ai/provider.ts` (the `AiProvider` interface),
+  `copyPaste.ts` (the only implementation -- fills `prompts/ai/*.md`, imported `?raw`, and
+  pulls the first JSON object out of a messy pasted answer before validating), and
+  `schemas.ts` (zod, lenient on everything but title/ingredients/steps). Ask screen: pick a
+  job, fill its one field if it has one, Copy prompt / Open Claude, paste the answer back,
+  Check answer, then Accept or Dismiss. "Plan my week" is hidden from helpers, same reasoning
+  as the rest of the plan.
+- [x] Preferences: a small `preferences` table (likes, dislikes, notes per member) and a
+  "Likes & dislikes" section on Settings, each person editing their own -- not spelled out in
+  the step prompt, but the templates' `{{likes}}`/`{{dislikes}}` need it from somewhere, and
+  `docs/PLAN.md`'s data model already named the table.
+- [x] New migration adds `recipe_stats`, `preferences` (RLS like `ratings`: self-only write,
+  household-wide read), `ai_drafts` (kind, pasted answer, parsed JSON, status, created_by --
+  guarded the same way `recipes.created_by` is) and `save_ai_recipe()`, the one write path
+  that turns an accepted draft into a real recipe, always `source 'ai'`, `status 'draft'`.
+- [x] Claude Code review and local screenshot checks at both phone sizes (`npm run shots`),
+  including the new Suggest a week button and the full Ask job -> prompt -> paste -> draft ->
+  Accept flow.
+- [ ] Codex review
+- [ ] After 07b, apply `supabase/migrations/20261220000000_free_helpers.sql` and run
+  `supabase/tests/free_helpers_rls_test.sql`. Neither has been run anywhere yet (no local
+  Postgres/PGlite in this environment) -- read it over once more before running it live.
+- Picked: accepting a plan draft fills only the week's still-blank nights with a fresh
+  ai/draft-status recipe and never promotes a draft back to active; This Week's own pickers
+  still only ever offer active recipes, same as before step 08. An accepted recipe's
+  ingredient lines match existing items the same way the recipe form does
+  (`parseBulkLines`/`findItem`); an unmatched line just saves unmatched, no "add a new item"
+  step, so Accept stays one tap. Re-roll only covers an ordinary recipe night, to keep its
+  rules simple -- a try-it night is still changed through the day editor.
+- No live changes.
 
 ## Step 07b handoff
 

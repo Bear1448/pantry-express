@@ -101,6 +101,10 @@ async function mockSupabase(page, { pinSucceeds }) {
   ]
   // nothing tracked yet, so Pantry opens showing every staple as Have (no row) until a chip is tapped
   let pantryRows = []
+  // step 08: nobody's rated or cooked anything in these fixtures yet, so recipe_stats starts
+  // empty and Recipes' "Haven't had in a while" filter has nothing to show either way
+  let preferences = []
+  let aiDrafts = []
   // the hidden card (step 07b): fixture-only, fake spot (Milk, a fixture item, is never a hint
   // about where the real one lives) so the find/claim/mark-used flow can be screenshotted
   const FAKE_CARD_TARGET = { kind: 'pantry_item', id: '52' }
@@ -419,6 +423,65 @@ async function mockSupabase(page, { pinSucceeds }) {
       }
       return route.fulfill({ json: cardState ? [cardState] : [] })
     }
+    if (pathname.endsWith('/recipe_stats')) {
+      return route.fulfill({ json: [] })
+    }
+    if (pathname.endsWith('/preferences')) {
+      const method = route.request().method()
+      if (method === 'GET') return route.fulfill({ json: preferences })
+      const fields = route.request().postDataJSON()
+      let pref = preferences.find((p) => p.member_id === fields.member_id)
+      if (pref) Object.assign(pref, fields)
+      else {
+        pref = { id: 'pref-' + (preferences.length + 1), ...fields }
+        preferences.push(pref)
+      }
+      return route.fulfill({ json: pref })
+    }
+    if (pathname.endsWith('/ai_drafts')) {
+      const method = route.request().method()
+      if (method === 'PATCH') {
+        const id = searchParams.get('id')?.slice(3)
+        const draft = aiDrafts.find((d) => d.id === id)
+        Object.assign(draft, route.request().postDataJSON())
+        return route.fulfill({ json: draft })
+      }
+      if (method === 'POST') {
+        const draft = { id: 'draft-' + (aiDrafts.length + 1), status: 'new', created_by: 'member-sam', ...route.request().postDataJSON() }
+        aiDrafts.push(draft)
+        return route.fulfill({ json: draft })
+      }
+      return route.fulfill({ json: aiDrafts })
+    }
+    if (pathname.endsWith('/rpc/save_ai_recipe')) {
+      const body = route.request().postDataJSON()
+      const recipe = {
+        id: 'recipe-' + (recipes.length + 1),
+        household_id: 'house-1',
+        source: 'ai',
+        source_url: null,
+        image_url: null,
+        total_minutes: body.p_total_minutes ?? null,
+        status: 'draft',
+        created_by: 'member-sam',
+        title: body.p_title,
+        servings: body.p_servings,
+        difficulty: body.p_difficulty,
+        makes_leftovers: body.p_makes_leftovers,
+        tags: body.p_tags,
+        steps: body.p_steps,
+        notes: body.p_notes,
+      }
+      recipes.push(recipe)
+      const lines = (body.p_lines ?? []).map((line, i) => ({
+        id: 'ri-ai-' + (recipeIngredients.length + i + 1),
+        recipe_id: recipe.id,
+        sort_order: i,
+        ...line,
+      }))
+      recipeIngredients.push(...lines)
+      return route.fulfill({ json: recipe })
+    }
     if (pathname.endsWith('/list_items')) {
       const method = route.request().method()
       if (method === 'GET') return route.fulfill({ json: listItems })
@@ -552,6 +615,13 @@ async function shootSignedInScreens(browser, base, viewport) {
   await shoot(page, '04g-week-my-nights', viewport)
   await page.getByRole('button', { name: 'My nights', exact: true }).click()
 
+  // Suggest a week only fills nights still blank (Wed-Sat here); Weeknight Tacos is already
+  // used this week, so with just the one fixture recipe there's nothing left to offer -- this
+  // still proves the button and its errors render right at 390px.
+  await page.getByRole('button', { name: 'Suggest a week', exact: true }).click()
+  await page.waitForTimeout(300)
+  await shoot(page, '04h-week-suggested', viewport)
+
   await page.getByRole('link', { name: 'List' }).click()
   await page.getByRole('heading', { name: 'List' }).waitFor()
   await page.getByText('Ground beef').waitFor()
@@ -610,6 +680,31 @@ async function shootSignedInScreens(browser, base, viewport) {
   await page.getByRole('link', { name: 'Ask' }).click()
   await page.getByRole('heading', { name: 'Ask' }).waitFor()
   await shoot(page, '08-ask', viewport)
+
+  await page.getByRole('button', { name: 'New recipe idea' }).click()
+  await page.getByLabel('What kind of dinner?').fill('Something with shrimp')
+  await page.getByRole('textbox', { name: "Prompt to paste into Claude" }).waitFor()
+  await shoot(page, '08a-ask-job', viewport)
+
+  const shrimpAnswer = JSON.stringify({
+    title: 'Shrimp Tacos',
+    servings: 8,
+    difficulty: 'easy',
+    makes_leftovers: false,
+    total_minutes: 30,
+    tags: ['seafood'],
+    ingredients: ['1 lb shrimp', '8 flour tortillas'],
+    steps: ['Cook the shrimp.', 'Build the tacos.'],
+    notes: null,
+  })
+  await page.getByLabel("Paste Claude's answer here").fill(shrimpAnswer)
+  await page.getByRole('button', { name: 'Check answer' }).click()
+  await page.getByRole('heading', { name: 'Check this over' }).waitFor()
+  await shoot(page, '08b-ask-draft', viewport)
+
+  await page.getByRole('button', { name: 'Accept' }).click()
+  await page.getByText('Added to Recipes as a draft.').waitFor()
+  await shoot(page, '08c-ask-accepted', viewport)
 
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('heading', { name: 'Settings' }).waitFor()
