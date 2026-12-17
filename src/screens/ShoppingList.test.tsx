@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -16,6 +16,8 @@ const {
   loadAislesMock,
   loadMembersMock,
   loadRecipesMock,
+  loadPantryMock,
+  setPantryStatusMock,
   loadListPageMock,
   loadListMock,
   addExtraMock,
@@ -24,6 +26,9 @@ const {
   setHaveItMock,
   removeLineMock,
   subscribeToListMock,
+  loadWithOfflineCacheMock,
+  loadQueueMock,
+  saveQueueMock,
 } = vi.hoisted(() => ({
   meMock: vi.fn(),
   loadItemsMock: vi.fn(),
@@ -31,6 +36,8 @@ const {
   loadAislesMock: vi.fn(),
   loadMembersMock: vi.fn(),
   loadRecipesMock: vi.fn(),
+  loadPantryMock: vi.fn(),
+  setPantryStatusMock: vi.fn(),
   loadListPageMock: vi.fn(),
   loadListMock: vi.fn(),
   addExtraMock: vi.fn(),
@@ -39,6 +46,9 @@ const {
   setHaveItMock: vi.fn(),
   removeLineMock: vi.fn(),
   subscribeToListMock: vi.fn(),
+  loadWithOfflineCacheMock: vi.fn(),
+  loadQueueMock: vi.fn(),
+  saveQueueMock: vi.fn(),
 }))
 
 vi.mock('../lib/me', () => ({
@@ -57,6 +67,10 @@ vi.mock('../lib/data/members', () => ({
 vi.mock('../lib/data/recipes', () => ({
   loadRecipes: loadRecipesMock,
 }))
+vi.mock('../lib/data/pantry', () => ({
+  loadPantry: loadPantryMock,
+  setPantryStatus: setPantryStatusMock,
+}))
 vi.mock('../lib/data/list', () => ({
   loadListPage: loadListPageMock,
   loadList: loadListMock,
@@ -66,6 +80,11 @@ vi.mock('../lib/data/list', () => ({
   setHaveIt: setHaveItMock,
   removeLine: removeLineMock,
   subscribeToList: subscribeToListMock,
+}))
+vi.mock('../lib/offlineList', () => ({
+  loadWithOfflineCache: loadWithOfflineCacheMock,
+  loadQueue: loadQueueMock,
+  saveQueue: saveQueueMock,
 }))
 
 function makeItem(overrides: Partial<Record<string, unknown>> = {}) {
@@ -102,9 +121,11 @@ function makeLine(overrides: Partial<Record<string, unknown>> = {}) {
 function setPage({
   lines = [makeLine()],
   items = [makeItem()],
+  pantry = [],
 }: {
   lines?: ReturnType<typeof makeLine>[]
   items?: ReturnType<typeof makeItem>[]
+  pantry?: { id: string; item_id: string; status: string; updated_by: string | null; updated_at: string }[]
 } = {}) {
   loadListPageMock.mockResolvedValue(lines)
   loadListMock.mockResolvedValue(lines)
@@ -116,6 +137,7 @@ function setPage({
   loadAislesMock.mockResolvedValue([{ category_id: 'produce', sort_order: 1 }])
   loadMembersMock.mockResolvedValue([{ id: 'm1', display_name: 'Sam', color: '#1E6B47', role: 'cook', tries_cooking: false }])
   loadRecipesMock.mockResolvedValue([{ id: 'r1', title: 'Weeknight Tacos' }])
+  loadPantryMock.mockResolvedValue(pantry)
 }
 
 function renderList() {
@@ -133,6 +155,8 @@ beforeEach(() => {
   loadAislesMock.mockReset()
   loadMembersMock.mockReset()
   loadRecipesMock.mockReset()
+  loadPantryMock.mockReset()
+  setPantryStatusMock.mockReset()
   loadListPageMock.mockReset()
   loadListMock.mockReset()
   addExtraMock.mockReset()
@@ -142,6 +166,16 @@ beforeEach(() => {
   removeLineMock.mockReset()
   subscribeToListMock.mockReset()
   subscribeToListMock.mockReturnValue(() => {})
+  loadWithOfflineCacheMock.mockReset()
+  loadWithOfflineCacheMock.mockImplementation(async (_weekStart: string, load: () => Promise<unknown>) => ({
+    data: await load(),
+    offline: false,
+  }))
+  loadQueueMock.mockReset()
+  loadQueueMock.mockResolvedValue([])
+  saveQueueMock.mockReset()
+  saveQueueMock.mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'onLine', { value: true, writable: true, configurable: true })
   meMock.mockReturnValue({
     status: 'signed-in',
     me: { memberId: 'm1', householdId: 'h1', displayName: 'Sam', role: 'cook', color: '#1E6B47' },
@@ -230,5 +264,66 @@ describe('ShoppingList', () => {
 
     await user.click(screen.getByRole('button', { name: 'Done shopping' }))
     expect(screen.getByText('Build list')).toBeInTheDocument()
+  })
+
+  it('checking a line off while offline queues it and shows the banner', async () => {
+    const user = userEvent.setup()
+    Object.defineProperty(navigator, 'onLine', { value: false, writable: true, configurable: true })
+    setPage()
+    renderList()
+    await waitFor(() => expect(screen.getByText('Onion')).toBeInTheDocument())
+    expect(screen.getByText(/Offline\./)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Check Onion' }))
+
+    expect(setCheckedMock).not.toHaveBeenCalled()
+    await waitFor(() => expect(saveQueueMock).toHaveBeenCalledWith([{ id: 'li1', checked: true }]))
+    await waitFor(() => expect(screen.getByText('Onion')).toHaveClass('line-through'))
+    expect(screen.getByText(/1 check-off will sync/)).toBeInTheDocument()
+  })
+
+  it('going back online replays the queue in order, then reloads the list', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, writable: true, configurable: true })
+    setPage()
+    loadQueueMock.mockResolvedValue([{ id: 'li1', checked: true }])
+    renderList()
+    await waitFor(() => expect(screen.getByText(/1 check-off will sync/)).toBeInTheDocument())
+
+    setCheckedMock.mockResolvedValue(makeLine({ checked_at: '2026-01-01T00:00:00Z' }))
+    Object.defineProperty(navigator, 'onLine', { value: true, writable: true, configurable: true })
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+
+    await waitFor(() => expect(setCheckedMock).toHaveBeenCalledWith('li1', true))
+    await waitFor(() => expect(saveQueueMock).toHaveBeenCalledWith([]))
+    expect(loadListMock).toHaveBeenCalled()
+  })
+
+  it('building the list first checks staples still marked Have', async () => {
+    const user = userEvent.setup()
+    setPage({ items: [makeItem(), makeItem({ id: 'milk', name: 'Milk', is_staple: true })] })
+    buildRecipeListMock.mockResolvedValue([])
+    setPantryStatusMock.mockResolvedValue({
+      id: 'p1',
+      item_id: 'milk',
+      status: 'low',
+      updated_by: 'm1',
+      updated_at: '2026-01-01T00:00:00Z',
+    })
+    renderList()
+    await waitFor(() => expect(screen.getByText('Onion')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Build list' }))
+
+    expect(screen.getByText('Still have these?')).toBeInTheDocument()
+    expect(screen.getByText('Milk')).toBeInTheDocument()
+    expect(buildRecipeListMock).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Not anymore' }))
+    expect(setPantryStatusMock).toHaveBeenCalledWith('milk', 'low')
+
+    await user.click(screen.getByRole('button', { name: 'Looks good, build it' }))
+    await waitFor(() => expect(buildRecipeListMock).toHaveBeenCalledWith(weekStartKey(todayKey())))
   })
 })

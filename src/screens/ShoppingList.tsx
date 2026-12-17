@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { Avatar } from '../components/Avatar'
@@ -15,6 +15,7 @@ import { loadItems, type Item } from '../lib/data/items'
 import { loadAisles, loadStores, type Category, type Store } from '../lib/data/stores'
 import { loadMembers, type MemberSummary } from '../lib/data/members'
 import { loadRecipes } from '../lib/data/recipes'
+import { loadPantry, setPantryStatus } from '../lib/data/pantry'
 import {
   addExtra,
   buildRecipeList,
@@ -26,6 +27,8 @@ import {
   subscribeToList,
   type ListItem,
 } from '../lib/data/list'
+import { loadWithOfflineCache, loadQueue, saveQueue } from '../lib/offlineList'
+import { enqueueCheck, replayQueue, type QueuedCheck } from '../lib/offlineQueue'
 
 type Aisle = Awaited<ReturnType<typeof loadAisles>>[number]
 type RecipeOption = Awaited<ReturnType<typeof loadRecipes>>[number]
@@ -85,37 +88,84 @@ function groupByAisle(lines: ListItem[], items: Item[], categories: Category[], 
 }
 
 async function loadPage(weekStart: string) {
-  const [list, items, { stores, categories }, members, recipes] = await Promise.all([
+  const [list, items, { stores, categories }, members, recipes, pantry] = await Promise.all([
     loadListPage(weekStart),
     loadItems(),
     loadStores(),
     loadMembers(),
     loadRecipes(),
+    loadPantry(),
   ])
   const aisles = new Map(await Promise.all(stores.map(async (s) => [s.id, await loadAisles(s.id)] as const)))
-  return { list, items, stores, categories, members, recipes, aisles }
+  return { list, items, stores, categories, members, recipes, aisles, pantry }
 }
 type Page = Awaited<ReturnType<typeof loadPage>>
 
 export function ShoppingList() {
   const me = useMe()
   const weekStart = weekStartKey(todayKey())
-  const load = useCallback(() => loadPage(weekStart), [weekStart])
+  // Offline (or any other failed load) falls back to whatever was cached last for this same
+  // week, so the list and Shop mode still work with no signal in the store.
+  const load = useCallback(
+    () => loadWithOfflineCache(weekStart, () => loadPage(weekStart)).then((result) => result.data),
+    [weekStart],
+  )
   if (me.status !== 'signed-in') return null
   return (
     <TabHeader tab="list" title="List" meta={`Week of ${weekLabel(weekStart)}`} right={<HeaderAvatarButton />}>
       <SettingsData key={weekStart} load={load}>
-        {(data) => <ListBody weekStart={weekStart} data={data} />}
+        {(data) => <ListBody weekStart={weekStart} meId={me.me.memberId} data={data} />}
       </SettingsData>
     </TabHeader>
   )
 }
 
-function ListBody({ weekStart, data }: { weekStart: string; data: Page }) {
+// navigator.onLine can lie (it only knows about the network interface, not whether Supabase is
+// actually reachable), but it's exactly what Chrome devtools' offline mode toggles, and a failed
+// request falls back to queueing anyway -- so it's a fine signal for the banner and for deciding
+// whether to even try the live request first.
+function useOnline() {
+  const [online, setOnline] = useState(navigator.onLine)
+  useEffect(() => {
+    function goOnline() {
+      setOnline(true)
+    }
+    function goOffline() {
+      setOnline(false)
+    }
+    window.addEventListener('online', goOnline)
+    window.addEventListener('offline', goOffline)
+    return () => {
+      window.removeEventListener('online', goOnline)
+      window.removeEventListener('offline', goOffline)
+    }
+  }, [])
+  return online
+}
+
+function ListBody({ weekStart, meId, data }: { weekStart: string; meId: string; data: Page }) {
   const [lines, setLines] = useState(data.list)
+  const [pantry, setPantry] = useState(data.pantry)
   const [shopStoreId, setShopStoreId] = useState<string | null>(null)
   const [busyBuild, setBusyBuild] = useState(false)
   const [buildError, setBuildError] = useState('')
+  const [weeklyCheck, setWeeklyCheck] = useState(false)
+  const [pendingCount, setPendingCount] = useState(0)
+  const online = useOnline()
+  // The in-memory source of truth for the queue: checking several lines in quick succession
+  // fires several handleCheck calls before any of them finish awaiting idb, so reading the
+  // queue from IndexedDB fresh on every call (then writing it back) can race and lose a tap.
+  // A ref sidesteps that -- enqueueCheck runs synchronously against it -- and writes are
+  // chained so they always persist the latest queue, in the order they were made.
+  const queueRef = useRef<QueuedCheck[]>([])
+  const queueWrites = useRef(Promise.resolve())
+
+  function persistQueue(queue: QueuedCheck[]) {
+    queueRef.current = queue
+    setPendingCount(queue.length)
+    queueWrites.current = queueWrites.current.then(() => saveQueue(queue))
+    return queueWrites.current
+  }
 
   useEffect(
     () =>
@@ -125,6 +175,30 @@ function ListBody({ weekStart, data }: { weekStart: string; data: Page }) {
     [weekStart],
   )
 
+  // Replays whatever's queued, in order, then reloads the list so everyone's phone (including
+  // this one) is back to one source of truth. A failure partway through leaves the rest queued
+  // for next time -- see src/lib/offlineQueue.ts.
+  const syncQueue = useCallback(async () => {
+    const queue = queueRef.current
+    if (queue.length === 0) return
+    const { remaining } = await replayQueue(queue, (entry) => setChecked(entry.id, entry.checked).then(() => {}))
+    await persistQueue(remaining)
+    if (remaining.length < queue.length) {
+      setLines(await loadList(weekStart))
+    }
+  }, [weekStart])
+
+  useEffect(() => {
+    loadQueue().then((queue) => {
+      queueRef.current = queue
+      setPendingCount(queue.length)
+    })
+  }, [])
+
+  useEffect(() => {
+    if (online) void syncQueue()
+  }, [online, syncQueue])
+
   function updateLine(updated: ListItem) {
     setLines((ls) => ls.map((l) => (l.id === updated.id ? updated : l)))
   }
@@ -133,6 +207,29 @@ function ListBody({ weekStart, data }: { weekStart: string; data: Page }) {
   }
   function dropLine(id: string) {
     setLines((ls) => ls.filter((l) => l.id !== id))
+  }
+
+  // Updates the row right away either way, so checking off at the store never waits on a
+  // request that might not land for a while. Offline, the check goes in the queue instead of
+  // being sent now; a request that fails despite navigator.onLine saying we're online queues
+  // the same way, so a flaky connection doesn't lose the tap.
+  async function handleCheck(id: string, checked: boolean) {
+    setLines((ls) =>
+      ls.map((l) =>
+        l.id === id
+          ? { ...l, checked_at: checked ? new Date().toISOString() : null, checked_by: checked ? meId : null }
+          : l,
+      ),
+    )
+    if (online) {
+      try {
+        updateLine(await setChecked(id, checked))
+        return
+      } catch {
+        // falls through to queueing below
+      }
+    }
+    await persistQueue(enqueueCheck(queueRef.current, id, checked))
   }
 
   async function handleBuild() {
@@ -145,6 +242,30 @@ function ListBody({ weekStart, data }: { weekStart: string; data: Page }) {
       setBuildError("We couldn't build the list. Check your connection and try again.")
     } finally {
       setBusyBuild(false)
+    }
+  }
+
+  // Staples still marked Have get one last check before they go into the list: catching a
+  // stale one here is quicker than discovering it's missing at the store.
+  const staplesHave = data.items.filter(
+    (i) => i.is_staple && (pantry.find((p) => p.item_id === i.id)?.status ?? 'have') === 'have',
+  )
+
+  function handleBuildClick() {
+    if (!weeklyCheck && staplesHave.length > 0) {
+      setWeeklyCheck(true)
+      return
+    }
+    setWeeklyCheck(false)
+    void handleBuild()
+  }
+
+  async function fixStaple(itemId: string) {
+    try {
+      const updated = await setPantryStatus(itemId, 'low')
+      setPantry((rows) => [...rows.filter((r) => r.item_id !== itemId), updated])
+    } catch {
+      setBuildError("We couldn't save that. Check your connection and try again.")
     }
   }
 
@@ -161,7 +282,7 @@ function ListBody({ weekStart, data }: { weekStart: string; data: Page }) {
         <ShopMode
           store={store}
           aisles={group.aisles}
-          onCheck={(id, checked) => void setChecked(id, checked).then(updateLine)}
+          onCheck={(id, checked) => void handleCheck(id, checked)}
           onExit={() => setShopStoreId(null)}
         />
       )
@@ -172,13 +293,15 @@ function ListBody({ weekStart, data }: { weekStart: string; data: Page }) {
 
   return (
     <>
+      {!online && <OfflineBanner pendingCount={pendingCount} />}
+
       <AddExtra items={data.items} weekStart={weekStart} onAdded={addLine} />
 
       <div className="mb-2 flex items-center justify-between">
         <p className="font-display text-[15px] font-bold">
           {checkedCount} of {lines.length} in the cart
         </p>
-        <Button variant="pill" disabled={busyBuild} onClick={() => void handleBuild()}>
+        <Button variant="pill" disabled={busyBuild} onClick={handleBuildClick}>
           {busyBuild ? 'Building…' : 'Build list'}
         </Button>
       </div>
@@ -194,6 +317,15 @@ function ListBody({ weekStart, data }: { weekStart: string; data: Page }) {
         </p>
       )}
 
+      {weeklyCheck && (
+        <WeeklyCheck
+          staples={staplesHave}
+          onFix={(id) => void fixStaple(id)}
+          onContinue={handleBuildClick}
+          onCancel={() => setWeeklyCheck(false)}
+        />
+      )}
+
       {lines.length === 0 && <Card className="p-4">Plan some dinners on This Week, then build the list.</Card>}
 
       {groups.map((group) => (
@@ -203,12 +335,66 @@ function ListBody({ weekStart, data }: { weekStart: string; data: Page }) {
           members={data.members}
           recipes={data.recipes}
           onShop={group.store ? () => setShopStoreId(group.store!.id) : undefined}
-          onCheck={(id, checked) => void setChecked(id, checked).then(updateLine)}
+          onCheck={(id, checked) => void handleCheck(id, checked)}
           onHaveIt={(id, have) => void setHaveIt(id, have).then(updateLine)}
           onRemove={(id) => void removeLine(id).then(() => dropLine(id))}
         />
       ))}
     </>
+  )
+}
+
+function OfflineBanner({ pendingCount }: { pendingCount: number }) {
+  return (
+    <p role="status" className="mb-3 rounded-xl bg-saffron-tint px-4 py-3 text-[14px] font-semibold text-ink">
+      Offline.{' '}
+      {pendingCount > 0
+        ? `${pendingCount} check-off${pendingCount === 1 ? '' : 's'} will sync when you're back.`
+        : "Check-offs will sync when you're back."}
+    </p>
+  )
+}
+
+function WeeklyCheck({
+  staples,
+  onFix,
+  onContinue,
+  onCancel,
+}: {
+  staples: Item[]
+  onFix: (itemId: string) => void
+  onContinue: () => void
+  onCancel: () => void
+}) {
+  return (
+    <Card className="mb-4 border border-dashed border-line p-4">
+      <h2 className="mb-1 font-display text-[19px] font-extrabold">Still have these?</h2>
+      <p className="mb-3 text-[13px] text-ink-2">
+        These staples are marked Have. Flag anything that's actually run low or out before building the list.
+      </p>
+      <ul className="mb-4 space-y-1">
+        {staples.map((item) => (
+          <li key={item.id} className="flex min-h-11 items-center justify-between gap-2">
+            <span className="text-[15px] font-semibold [overflow-wrap:anywhere]">{item.name}</span>
+            <button
+              type="button"
+              onClick={() => onFix(item.id)}
+              className="min-h-11 shrink-0 rounded-full border border-line px-3 text-[13px] font-semibold text-ink-2"
+            >
+              Not anymore
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="flex gap-3">
+        <Button variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button className="grow" onClick={onContinue}>
+          Looks good, build it
+        </Button>
+      </div>
+    </Card>
   )
 }
 

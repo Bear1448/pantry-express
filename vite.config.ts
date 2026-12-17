@@ -41,7 +41,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // the app shell only, for now: supabase calls stay off the cache until step 07
+        // the app shell only. The week's list and pantry data get their own offline cache
+        // (src/lib/offlineList.ts, IndexedDB), not a workbox network cache for Supabase calls.
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
