@@ -4,8 +4,21 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Settings } from './Settings'
 
+const { signInWithPasswordMock, updateUserMock, getSessionMock } = vi.hoisted(() => ({
+  signInWithPasswordMock: vi.fn(),
+  updateUserMock: vi.fn(),
+  getSessionMock: vi.fn(),
+}))
+
 vi.mock('../lib/supabase', () => ({
-  supabase: { auth: { signOut: vi.fn() } },
+  supabase: {
+    auth: {
+      signOut: vi.fn(),
+      getSession: getSessionMock,
+      signInWithPassword: signInWithPasswordMock,
+      updateUser: updateUserMock,
+    },
+  },
 }))
 
 const { meMock, loadMyCardMock, loadHouseholdCardsMock, markCardUsedMock, loadMembersMock, loadPreferencesMock, saveMyPreferencesMock } =
@@ -55,6 +68,10 @@ beforeEach(() => {
   loadHouseholdCardsMock.mockResolvedValue([])
   loadMembersMock.mockResolvedValue([])
   loadPreferencesMock.mockResolvedValue([])
+  signInWithPasswordMock.mockReset()
+  updateUserMock.mockReset()
+  getSessionMock.mockReset()
+  getSessionMock.mockResolvedValue({ data: { session: { user: { email: 'you+riley@example.test' } } } })
 })
 
 describe('Settings', () => {
@@ -147,6 +164,83 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(saveMyPreferencesMock).toHaveBeenCalledWith('h1', 'm1', { likes: 'tacos, pizza', dislikes: '' }))
     expect(await screen.findByRole('button', { name: 'Saved' })).toBeInTheDocument()
+  })
+
+  it('changes the PIN once the current one checks out', async () => {
+    const user = userEvent.setup()
+    meMock.mockReturnValue({
+      status: 'signed-in',
+      me: { memberId: 'm1', householdId: 'h1', displayName: 'Riley', role: 'cook', color: '#2F7D4F' },
+    })
+    signInWithPasswordMock.mockResolvedValue({ error: null })
+    updateUserMock.mockResolvedValue({ error: null })
+    renderSettings()
+
+    await user.type(await screen.findByLabelText('Current PIN'), '482913')
+    await user.type(screen.getByLabelText('New PIN'), '123456')
+    await user.type(screen.getByLabelText('New PIN again'), '123456')
+    await user.click(screen.getByRole('button', { name: 'Change PIN' }))
+
+    await waitFor(() =>
+      expect(signInWithPasswordMock).toHaveBeenCalledWith({
+        email: 'you+riley@example.test',
+        password: 'pin:482913:test-suffix',
+      }),
+    )
+    expect(updateUserMock).toHaveBeenCalledWith({ password: 'pin:123456:test-suffix' })
+    expect(await screen.findByRole('button', { name: 'Changed' })).toBeInTheDocument()
+  })
+
+  it("won't change the PIN if the two new ones don't match", async () => {
+    const user = userEvent.setup()
+    meMock.mockReturnValue({
+      status: 'signed-in',
+      me: { memberId: 'm1', householdId: 'h1', displayName: 'Riley', role: 'cook', color: '#2F7D4F' },
+    })
+    renderSettings()
+
+    await user.type(await screen.findByLabelText('Current PIN'), '482913')
+    await user.type(screen.getByLabelText('New PIN'), '123456')
+    await user.type(screen.getByLabelText('New PIN again'), '654321')
+    await user.click(screen.getByRole('button', { name: 'Change PIN' }))
+
+    expect(await screen.findByText("New PINs don't match.")).toBeInTheDocument()
+    expect(signInWithPasswordMock).not.toHaveBeenCalled()
+  })
+
+  it('requires an admin to pick a 6-digit PIN', async () => {
+    const user = userEvent.setup()
+    meMock.mockReturnValue({
+      status: 'signed-in',
+      me: { memberId: 'admin1', householdId: 'h1', displayName: 'Morgan', role: 'admin', color: '#1E6B47' },
+    })
+    renderSettings()
+
+    await user.type(await screen.findByLabelText('Current PIN'), '482913')
+    await user.type(screen.getByLabelText('New PIN'), '1234')
+    await user.type(screen.getByLabelText('New PIN again'), '1234')
+    await user.click(screen.getByRole('button', { name: 'Change PIN' }))
+
+    expect(await screen.findByText('Admins must use a 6-digit PIN.')).toBeInTheDocument()
+    expect(signInWithPasswordMock).not.toHaveBeenCalled()
+  })
+
+  it('shows a friendly error when the current PIN is wrong', async () => {
+    const user = userEvent.setup()
+    meMock.mockReturnValue({
+      status: 'signed-in',
+      me: { memberId: 'm1', householdId: 'h1', displayName: 'Riley', role: 'cook', color: '#2F7D4F' },
+    })
+    signInWithPasswordMock.mockResolvedValue({ error: { status: 400 } })
+    renderSettings()
+
+    await user.type(await screen.findByLabelText('Current PIN'), '000000')
+    await user.type(screen.getByLabelText('New PIN'), '123456')
+    await user.type(screen.getByLabelText('New PIN again'), '123456')
+    await user.click(screen.getByRole('button', { name: 'Change PIN' }))
+
+    expect(await screen.findByText("That PIN didn't work. Try again.")).toBeInTheDocument()
+    expect(updateUserMock).not.toHaveBeenCalled()
   })
 
   it('does not load household cards for a non-admin', async () => {

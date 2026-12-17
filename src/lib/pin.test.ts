@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isValidPin, loginEmail, pinErrorMessage, pinToPassword } from './pin'
+import { isValidPin, loginEmail, pinErrorMessage, pinRuleError, pinToPassword } from './pin'
 import { pinToPassword as pinToPasswordScript } from '../../scripts/lib.mjs'
 
 describe('pinToPassword', () => {
@@ -34,6 +34,23 @@ describe('loginEmail', () => {
 
   it('throws for a base email with no @', () => {
     expect(() => loginEmail('sam', 'not-an-email')).toThrow()
+  })
+})
+
+describe('pinRuleError', () => {
+  it('accepts 4 to 6 digits for a cook or helper', () => {
+    expect(pinRuleError('1234', 'cook')).toBe('')
+    expect(pinRuleError('123456', 'helper')).toBe('')
+  })
+
+  it('rejects a bad format before checking role', () => {
+    expect(pinRuleError('12a4', 'cook')).toBe('PIN must be 4 to 6 digits.')
+    expect(pinRuleError('123', 'admin')).toBe('PIN must be 4 to 6 digits.')
+  })
+
+  it('requires an admin to use exactly 6 digits', () => {
+    expect(pinRuleError('1234', 'admin')).toBe('Admins must use a 6-digit PIN.')
+    expect(pinRuleError('482913', 'admin')).toBe('')
   })
 })
 

@@ -7,6 +7,7 @@ import { CardTicket } from '../components/CardTicket'
 import { BackIcon, CrossedDishIcon } from '../components/icons'
 import { TabHeader } from '../components/TabHeader'
 import { supabase } from '../lib/supabase'
+import { isValidPin, pinErrorMessage, pinRuleError, pinToPassword } from '../lib/pin'
 import { useMe, type Me } from '../lib/me'
 import {
   loadHouseholdCards,
@@ -19,6 +20,10 @@ import { loadMembers, type MemberSummary } from '../lib/data/members'
 import { loadPreferences, saveMyPreferences } from '../lib/data/preferences'
 
 const field = 'mt-1 block w-full min-w-0 rounded-xl border border-line bg-paper p-2 text-sm font-normal placeholder:text-ink-2'
+const pinSuffix = import.meta.env.VITE_PIN_SUFFIX
+if (!pinSuffix) {
+  throw new Error('Missing VITE_PIN_SUFFIX. Copy .env.example to .env.local and fill it in.')
+}
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -71,6 +76,7 @@ export function Settings() {
         )}
       </Card>
       {me.status === 'signed-in' && <PreferencesSection me={me.me} />}
+      {me.status === 'signed-in' && <ChangePinSection me={me.me} />}
       {me.status === 'signed-in' && <CardsSection me={me.me} />}
       <Button variant="secondary" onClick={() => void handleSignOut()}>
         Sign out
@@ -154,6 +160,134 @@ function PreferencesSection({ me }: { me: Me }) {
       )}
       <Button disabled={busy} onClick={() => void save()}>
         {busy ? 'Saving…' : saved ? 'Saved' : 'Save'}
+      </Button>
+    </Card>
+  )
+}
+
+// Confirms the current PIN by signing in with it again (the session alone doesn't prove the
+// person at the keypad knows it) before swapping in the new one.
+function ChangePinSection({ me }: { me: Me }) {
+  const [currentPin, setCurrentPin] = useState('')
+  const [newPin, setNewPin] = useState('')
+  const [confirmPin, setConfirmPin] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+
+  function digitsOnly(value: string) {
+    return value.replace(/\D/g, '').slice(0, 6)
+  }
+
+  async function handleSave() {
+    setBusy(true)
+    setError('')
+    setSaved(false)
+    try {
+      if (newPin !== confirmPin) {
+        setError("New PINs don't match.")
+        return
+      }
+      const ruleError = pinRuleError(newPin, me.role)
+      if (ruleError) {
+        setError(ruleError)
+        return
+      }
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      const email = session?.user.email
+      if (!email) {
+        setError("Couldn't connect. Check your signal and try again.")
+        return
+      }
+      const { error: verifyError } = await supabase.auth.signInWithPassword({
+        email,
+        password: pinToPassword(currentPin, pinSuffix),
+      })
+      if (verifyError) {
+        setError(pinErrorMessage({ status: verifyError.status }))
+        return
+      }
+      const { error: updateError } = await supabase.auth.updateUser({
+        password: pinToPassword(newPin, pinSuffix),
+      })
+      if (updateError) {
+        setError("We couldn't save that. Check your connection and try again.")
+        return
+      }
+      setCurrentPin('')
+      setNewPin('')
+      setConfirmPin('')
+      setSaved(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const canSave = isValidPin(currentPin) && isValidPin(newPin) && isValidPin(confirmPin) && !busy
+
+  return (
+    <Card className="mb-4 border border-line px-4 py-4">
+      <h2 className="mb-1 font-display text-lg font-extrabold text-ink">Change my PIN</h2>
+      <p className="mb-3 text-[13px] text-ink-2">
+        {me.role === 'admin' ? 'Admins use a 6-digit PIN.' : '4 to 6 digits.'}
+      </p>
+      <label className="mb-3 block text-sm font-semibold">
+        Current PIN
+        <input
+          type="password"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="current-password"
+          maxLength={6}
+          className={field}
+          value={currentPin}
+          onChange={(e) => {
+            setSaved(false)
+            setCurrentPin(digitsOnly(e.target.value))
+          }}
+        />
+      </label>
+      <label className="mb-3 block text-sm font-semibold">
+        New PIN
+        <input
+          type="password"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="new-password"
+          maxLength={6}
+          className={field}
+          value={newPin}
+          onChange={(e) => {
+            setSaved(false)
+            setNewPin(digitsOnly(e.target.value))
+          }}
+        />
+      </label>
+      <label className="mb-3 block text-sm font-semibold">
+        New PIN again
+        <input
+          type="password"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="new-password"
+          maxLength={6}
+          className={field}
+          value={confirmPin}
+          onChange={(e) => {
+            setSaved(false)
+            setConfirmPin(digitsOnly(e.target.value))
+          }}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="mb-2 text-tomato">
+          {error}
+        </p>
+      )}
+      <Button disabled={!canSave} onClick={() => void handleSave()}>
+        {busy ? 'Saving…' : saved ? 'Changed' : 'Change PIN'}
       </Button>
     </Card>
   )

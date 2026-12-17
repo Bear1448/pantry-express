@@ -20,6 +20,19 @@ export default defineConfig({
         })
       },
     },
+    {
+      name: 'keep-alive',
+      configureServer(server) {
+        server.middlewares.use('/api/keep-alive', async (_req, res, next) => {
+          try {
+            const { handleKeepAlive } = await server.ssrLoadModule('/api/keep-alive.ts')
+            await handleKeepAlive(res, server.config.env)
+          } catch (error) {
+            next(error)
+          }
+        })
+      },
+    },
     react(),
     tailwindcss(),
     VitePWA({

@@ -3,6 +3,9 @@
   "functions": {
     "api/import-recipe.ts": { "maxDuration": 20 }
   },
+  "crons": [
+    { "path": "/api/keep-alive", "schedule": "0 13 * * *" }
+  ],
   "rewrites": [
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
