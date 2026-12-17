@@ -32,7 +32,17 @@ const limit = 2 * 1024 * 1024
 
 const resolveHost = (host: string) => lookup(host, { all: true })
 
-function connect(url: URL, address: string, signal: AbortSignal) {
+// A plain Node request has no User-Agent, and most recipe sites 403 that -- look like a
+// normal desktop Chrome instead.
+const BROWSER_HEADERS = {
+  Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
+  'Accept-Language': 'en-US,en;q=0.9',
+  'Accept-Encoding': 'identity',
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+}
+
+export function connect(url: URL, address: string, signal: AbortSignal) {
   const get = url.protocol === 'https:' ? httpsGet : httpGet
   return new Promise<IncomingMessage>((resolve, reject) => {
     // Keep Host and TLS verification on the original name, but never resolve it again.
@@ -42,7 +52,7 @@ function connect(url: URL, address: string, signal: AbortSignal) {
       family: isIP(address),
       // An explicit family makes Node request just one address.
       lookup: (_, __, done) => done(null, address, isIP(address)),
-      headers: { Accept: 'text/html', 'Accept-Encoding': 'identity' },
+      headers: BROWSER_HEADERS,
     }, resolve).on('error', reject)
   })
 }

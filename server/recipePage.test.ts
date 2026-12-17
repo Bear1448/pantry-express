@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { Readable } from 'node:stream'
-import type { IncomingMessage } from 'node:http'
+import { createServer, type IncomingHttpHeaders, type IncomingMessage } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { expect, it, vi } from 'vitest'
-import { recipePage } from './recipePage'
+import { connect, recipePage } from './recipePage'
 
 const publicHost = async () => [{ address: '93.184.216.34', family: 4 }]
 function page(location?: string, chunks = [Buffer.from('ok')]) {
@@ -73,4 +74,24 @@ it('counts streamed bytes even without Content-Length', async () => {
   const response = page(undefined, [Buffer.alloc(2097152), Buffer.alloc(1)])
   await expect(recipePage('https://example.test', publicHost, async () => response)).rejects.toThrow('large')
   expect(response.destroyed).toBe(true)
+})
+
+it('sends browser-looking headers so sites stop blocking a plain Node request', async () => {
+  let received: IncomingHttpHeaders | undefined
+  const server = createServer((req, res) => {
+    received = req.headers
+    res.end('ok')
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const port = (server.address() as AddressInfo).port
+    const response = await connect(new URL(`http://127.0.0.1:${port}/`), '127.0.0.1', AbortSignal.timeout(5000))
+    response.destroy()
+    expect(received?.['user-agent']).toContain('Chrome')
+    expect(received?.['accept-language']).toBe('en-US,en;q=0.9')
+    expect(received?.accept).toBe('text/html,application/xhtml+xml,*/*;q=0.8')
+    expect(received?.['accept-encoding']).toBe('identity')
+  } finally {
+    server.close()
+  }
 })
