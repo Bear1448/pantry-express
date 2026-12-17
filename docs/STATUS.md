@@ -1,7 +1,8 @@
 # Status
 
-Steps 03, 04 and 05 are built locally. Next up is step 04 UI review, step 05 review, then
-migrations 02 through 05 in order.
+Steps 03, 04, 05 and 06 are built locally. Step 06 is blocked on Jake writing
+`src/lib/mergeList.ts` (see its handoff below). Next up is step 04 UI review, step 05
+review, step 06 review, then migrations 02 through 06 in order.
 
 | Step | What | Status |
 | --- | --- | --- |
@@ -12,7 +13,7 @@ migrations 02 through 05 in order.
 | 03 | Recipe box, ingredient parsing, item matching and scaling | Built, pending migration |
 | 04 | JSON-LD link import, paste fallback, review and new item categories | Pending UI review and migration |
 | 05 | Weekly plan | Built, pending review and migration |
-| 06 | Shopping list and item merging | To do |
+| 06 | Shopping list and item merging | Built, blocked on `mergeList.ts`, pending review and migration |
 | 07 | Offline and pantry | To do |
 | 07b | The hidden card | To do |
 | 08 | Free helpers: suggestions and copy-paste AI | To do |
@@ -22,6 +23,41 @@ migrations 02 through 05 in order.
 
 - `20261215000000_households_members.sql`: households, members, RLS, `sign_in_roster()`.
   Applied, RLS test passed, and the family has been added with `scripts/members.mjs`.
+
+## Step 06 handoff
+
+- [ ] **Blocked on Jake:** `src/lib/mergeList.ts` is written (types, the `mergeList()` signature with
+  a TODO, and its test cases in a `describe.skip` block per your note) but the merge itself just
+  throws. Building the list calls it and will fail until it's implemented; everything else is
+  wired up and ready around it.
+- [x] Build list (This Week and List) scales each still-to-cook recipe night's ingredients to its
+  headcount, hands them to `mergeList`, and replaces the week's `recipe` lines in one transaction
+  (`rebuild_recipe_list`). Leftovers, eat out, skip and unplanned nights are skipped, and so is a
+  night already marked cooked, per your note.
+- [x] List screen: add-an-extra box that matches existing items as you type, a progress bar and
+  count, store sections then aisle subheads (color from `categories.color`), a quantity pill,
+  who-added-it and who-checked-it avatars, "Have it already" (hides the line from Shop mode
+  without buying it), and Build list. Realtime reloads the whole list on any change rather than
+  patching one row in -- simpler, and it can't drift from the database.
+- [x] Shop mode: one store, unchecked and not-have-it lines only, big tap targets, a Wake Lock
+  while it's open (falls back to nothing where the API doesn't exist), an "All in the cart!" card
+  when done.
+- [x] Staples get a line every week automatically (`ensure_staples`, called whenever List opens);
+  removing one for the week is just deleting its line, same as removing an extra.
+- [x] Claude Code review and local screenshot checks at both phone sizes (`npm run shots`),
+  including a checked line and Shop mode.
+- [ ] Codex review
+- [ ] After 05, apply `supabase/migrations/20261217000000_shopping_list.sql`. Adds `list_items`
+  with RLS (open to every household member, no cook/admin gate -- the list's for whoever's in the
+  store), `ensure_staples()` and `rebuild_recipe_list()`, and turns on realtime for the table
+  (`replica identity full`, added to `supabase_realtime`). No RLS test yet -- add one alongside the
+  mergeList fix, since right now there's no way to build a real list to test against.
+- Picked: everyone in the household can build the list, check lines off, mark "have it" and add or
+  remove a line -- no cook/admin gate, since the list is for whoever's actually in the store
+  (same reasoning as the plan's open blank-skeleton insert). Tapping to check a line, not swiping:
+  simpler, and there's no swipe gesture anywhere else in the app yet. Shop mode lives inside the
+  List screen (no separate route): one less thing to wire up, and leaving it is just a button.
+- No live changes.
 
 ## Step 05 handoff
 

@@ -92,6 +92,13 @@ async function mockSupabase(page, { pinSucceeds }) {
     { id: 'ri-3', recipe_id: 'recipe-1', sort_order: 2, raw_text: '1 cup shredded cheese', qty: null, unit: null, item_id: null, note: null, optional: true },
   ]
   let ratings = []
+  // already looks like a built list, so 05-list has something worth reviewing: two lines
+  // from Weeknight Tacos (ids 43 and 70 in items.json) plus Milk, a real seed staple.
+  let listItems = [
+    { id: 'li-1', item_id: '43', text: 'Ground beef', qty: 2, unit: 'lb', store_id: null, source: 'recipe', from_recipe_ids: ['recipe-1'], have_it: false, added_by: 'member-sam', checked_by: null, checked_at: null },
+    { id: 'li-2', item_id: '70', text: 'Flour tortillas', qty: 16, unit: null, store_id: null, source: 'recipe', from_recipe_ids: ['recipe-1'], have_it: false, added_by: 'member-sam', checked_by: null, checked_at: null },
+    { id: 'li-3', item_id: '52', text: 'Milk', qty: null, unit: 'gallon', store_id: null, source: 'staple', from_recipe_ids: [], have_it: false, added_by: null, checked_by: null, checked_at: null },
+  ]
   const stores = ['Safeway', 'Costco', 'Walmart Neighborhood Market'].map((name) => ({ id: name, name }))
   const categories = [
     { id: 'Produce', name: 'Produce', color: '#2E7D4A' },
@@ -117,7 +124,9 @@ async function mockSupabase(page, { pinSucceeds }) {
     ...row,
     id: String(i),
     category_id: row.category,
-    usual_store_id: null,
+    // Safeway for the three items the list screenshots use, so they group under a real
+    // store (with a Shop button) instead of Anywhere; everything else stays unset.
+    usual_store_id: [43, 70, 52].includes(i) ? 'Safeway' : null,
   }))
   await page.route(`${FAKE_SUPABASE_URL}/**`, (route) => {
     const url = route.request().url()
@@ -324,6 +333,51 @@ async function mockSupabase(page, { pinSucceeds }) {
       }
       return route.fulfill({ status: 201, json: [] })
     }
+    if (pathname.endsWith('/rpc/ensure_staples')) {
+      return route.fulfill({ json: listItems.filter((l) => l.source === 'staple') })
+    }
+    if (pathname.endsWith('/rpc/rebuild_recipe_list')) {
+      const { p_lines: lines } = route.request().postDataJSON()
+      listItems = listItems.filter((l) => l.source !== 'recipe')
+      const built = lines.map((line, i) => ({
+        id: 'li-built-' + (i + 1),
+        store_id: null,
+        have_it: false,
+        added_by: null,
+        checked_by: null,
+        checked_at: null,
+        ...line,
+        source: 'recipe',
+      }))
+      listItems.push(...built)
+      return route.fulfill({ json: built })
+    }
+    if (pathname.endsWith('/list_items')) {
+      const method = route.request().method()
+      if (method === 'GET') return route.fulfill({ json: listItems })
+      if (method === 'PATCH') {
+        const id = searchParams.get('id')?.slice(3)
+        const line = listItems.find((l) => l.id === id)
+        Object.assign(line, route.request().postDataJSON())
+        return route.fulfill({ json: line })
+      }
+      if (method === 'DELETE') {
+        const id = searchParams.get('id')?.slice(3)
+        listItems = listItems.filter((l) => l.id !== id)
+        return route.fulfill({ status: 204 })
+      }
+      const line = {
+        id: 'li-' + (listItems.length + 1),
+        store_id: null,
+        have_it: false,
+        added_by: 'member-sam',
+        checked_by: null,
+        checked_at: null,
+        ...route.request().postDataJSON(),
+      }
+      listItems.push(line)
+      return route.fulfill({ json: line })
+    }
     return route.fulfill({ json: {} })
   })
 }
@@ -433,7 +487,18 @@ async function shootSignedInScreens(browser, base, viewport) {
 
   await page.getByRole('link', { name: 'List' }).click()
   await page.getByRole('heading', { name: 'List' }).waitFor()
+  await page.getByText('Ground beef').waitFor()
   await shoot(page, '05-list', viewport)
+
+  await page.getByRole('button', { name: 'Check Ground beef' }).click()
+  await page.getByText('1 of 3 in the cart').waitFor()
+  await shoot(page, '05a-list-checked', viewport)
+
+  await page.getByRole('button', { name: 'Shop' }).click()
+  await page.getByText('Flour tortillas').waitFor()
+  await shoot(page, '05b-list-shopmode', viewport)
+  await page.getByRole('button', { name: 'Done shopping' }).click()
+  await page.getByRole('button', { name: 'Build list' }).waitFor()
 
   await page.getByRole('link', { name: 'Recipes' }).click()
   await page.getByRole('heading', { name: 'Recipes' }).waitFor()

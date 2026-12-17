@@ -10,6 +10,7 @@ import { BackIcon, CheckIcon, MinusIcon, PeopleIcon, PlusIcon, SparkleIcon, Thum
 import { useMe, type Me } from '../lib/me'
 import { loadWeekPage, markCooked, savePlanEntry, type PlanEntry, type PlanKind } from '../lib/data/plan'
 import { rate } from '../lib/data/recipes'
+import { buildRecipeList } from '../lib/data/list'
 import type { MemberSummary } from '../lib/data/members'
 import { memberColorForWhiteText } from '../lib/memberColor'
 import { fromDateKey, nextDateKey, shiftWeek, todayKey, weekDates, weekStartKey } from '../lib/week'
@@ -96,6 +97,9 @@ function WeekBody({
   const [leftoverOffer, setLeftoverOffer] = useState<{ from: PlanEntry; to: PlanEntry } | null>(null)
   const [leftoverBusy, setLeftoverBusy] = useState(false)
   const [leftoverError, setLeftoverError] = useState('')
+  const [buildBusy, setBuildBusy] = useState(false)
+  const [buildError, setBuildError] = useState('')
+  const [buildDone, setBuildDone] = useState(false)
   const { recipes, members } = data
   const today = todayKey()
   const todayRowRef = useRef<HTMLLIElement>(null)
@@ -118,6 +122,20 @@ function WeekBody({
     if (!recipe?.makes_leftovers) return
     const tomorrow = entries.find((e) => e.date === nextDateKey(updated.date))
     if (tomorrow && !tomorrow.kind) setLeftoverOffer({ from: updated, to: tomorrow })
+  }
+
+  async function handleBuildList() {
+    setBuildBusy(true)
+    setBuildError('')
+    setBuildDone(false)
+    try {
+      await buildRecipeList(weekStart)
+      setBuildDone(true)
+    } catch {
+      setBuildError("We couldn't build the list. Check your connection and try again.")
+    } finally {
+      setBuildBusy(false)
+    }
   }
 
   async function acceptLeftoverOffer() {
@@ -176,16 +194,35 @@ function WeekBody({
         </button>
       </div>
 
-      <button
-        type="button"
-        aria-pressed={myNightsOnly}
-        onClick={onToggleMyNights}
-        className={`mb-3 min-h-11 rounded-full px-4 text-sm font-semibold ${
-          myNightsOnly ? 'bg-ink text-white' : 'border border-line bg-card text-ink'
-        }`}
-      >
-        My nights
-      </button>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-pressed={myNightsOnly}
+          onClick={onToggleMyNights}
+          className={`min-h-11 rounded-full px-4 text-sm font-semibold ${
+            myNightsOnly ? 'bg-ink text-white' : 'border border-line bg-card text-ink'
+          }`}
+        >
+          My nights
+        </button>
+        <Button variant="pill" disabled={buildBusy} onClick={() => void handleBuildList()}>
+          {buildBusy ? 'Building…' : 'Build list'}
+        </Button>
+      </div>
+
+      {buildError && (
+        <p role="alert" className="mb-3 text-tomato">
+          {buildError}
+        </p>
+      )}
+      {buildDone && !buildError && (
+        <p className="mb-3 text-[15px]">
+          List built.{' '}
+          <Link to="/list" className="font-semibold text-basil underline">
+            Open the list
+          </Link>
+        </p>
+      )}
 
       {visibleDates.length === 0 && <Card className="p-4">No nights are yours this week.</Card>}
 
