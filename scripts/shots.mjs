@@ -99,6 +99,8 @@ async function mockSupabase(page, { pinSucceeds }) {
     { id: 'li-2', item_id: '70', text: 'Flour tortillas', qty: 16, unit: null, store_id: null, source: 'recipe', from_recipe_ids: ['recipe-1'], have_it: false, added_by: 'member-sam', checked_by: null, checked_at: null },
     { id: 'li-3', item_id: '52', text: 'Milk', qty: null, unit: 'gallon', store_id: null, source: 'staple', from_recipe_ids: [], have_it: false, added_by: null, checked_by: null, checked_at: null },
   ]
+  // nothing tracked yet, so Pantry opens showing every staple as Have (no row) until a chip is tapped
+  let pantryRows = []
   const stores = ['Safeway', 'Costco', 'Walmart Neighborhood Market'].map((name) => ({ id: name, name }))
   const categories = [
     { id: 'Produce', name: 'Produce', color: '#2E7D4A' },
@@ -352,6 +354,44 @@ async function mockSupabase(page, { pinSucceeds }) {
       listItems.push(...built)
       return route.fulfill({ json: built })
     }
+    if (pathname.endsWith('/pantry')) {
+      return route.fulfill({ json: pantryRows })
+    }
+    if (pathname.endsWith('/rpc/set_pantry_status')) {
+      const { p_item_id: itemId, p_status: status } = route.request().postDataJSON()
+      let row = pantryRows.find((p) => p.item_id === itemId)
+      if (row) {
+        Object.assign(row, { status, updated_by: 'member-sam', updated_at: new Date().toISOString() })
+      } else {
+        row = { id: 'pantry-' + (pantryRows.length + 1), item_id: itemId, status, updated_by: 'member-sam', updated_at: new Date().toISOString() }
+        pantryRows.push(row)
+      }
+      return route.fulfill({ json: row })
+    }
+    if (pathname.endsWith('/rpc/add_low_to_list')) {
+      const lowIds = pantryRows.filter((p) => p.status === 'low' || p.status === 'out').map((p) => p.item_id)
+      const built = lowIds
+        .filter((id) => !listItems.some((l) => l.item_id === id && l.source === 'low'))
+        .map((id, i) => {
+          const item = items.find((it) => it.id === id)
+          return {
+            id: 'li-low-' + (i + 1),
+            item_id: id,
+            text: item?.name ?? 'Item',
+            qty: null,
+            unit: item?.default_unit ?? null,
+            store_id: null,
+            source: 'low',
+            from_recipe_ids: [],
+            have_it: false,
+            added_by: null,
+            checked_by: null,
+            checked_at: null,
+          }
+        })
+      listItems.push(...built)
+      return route.fulfill({ json: built })
+    }
     if (pathname.endsWith('/list_items')) {
       const method = route.request().method()
       if (method === 'GET') return route.fulfill({ json: listItems })
@@ -500,13 +540,30 @@ async function shootSignedInScreens(browser, base, viewport) {
   await page.getByRole('button', { name: 'Done shopping' }).click()
   await page.getByRole('button', { name: 'Build list' }).waitFor()
 
+  // Milk is a staple with no pantry row yet, so it reads as Have -- Build list asks about it
+  // before actually rebuilding the recipe lines.
+  await page.getByRole('button', { name: 'Build list' }).click()
+  await page.getByText('Still have these?').waitFor()
+  await shoot(page, '05c-list-weekly-check', viewport)
+  await page.getByRole('button', { name: 'Looks good, build it' }).click()
+  await page.getByText('Still have these?').waitFor({ state: 'hidden' })
+
   await page.getByRole('link', { name: 'Recipes' }).click()
   await page.getByRole('heading', { name: 'Recipes' }).waitFor()
   await shoot(page, '06-recipes', viewport)
 
   await page.getByRole('link', { name: 'Pantry' }).click()
   await page.getByRole('heading', { name: 'Pantry' }).waitFor()
+  await page.getByText('Milk').waitFor()
   await shoot(page, '07-pantry', viewport)
+
+  await page.getByRole('button', { name: 'Milk: Have. Tap to change.' }).click()
+  await page.getByRole('button', { name: 'Milk: Low. Tap to change.' }).waitFor()
+  await shoot(page, '07a-pantry-low', viewport)
+
+  await page.getByRole('button', { name: 'Add Low and Out to the list' }).click()
+  await page.getByText(/Added to this week/).waitFor()
+  await shoot(page, '07b-pantry-added', viewport)
 
   await page.getByRole('link', { name: 'Ask' }).click()
   await page.getByRole('heading', { name: 'Ask' }).waitFor()

@@ -1,7 +1,7 @@
 # Status
 
-Steps 03, 04, 05 and 06 are built locally. Next up is step 04 UI review, step 05 review,
-step 06 review, then migrations 02 through 06 in order.
+Steps 03, 04, 05, 06 and 07 are built locally. Next up is step 04 UI review, step 05 review,
+step 06 review, step 07 review, then migrations 02 through 07 in order.
 
 | Step | What | Status |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ step 06 review, then migrations 02 through 06 in order.
 | 04 | JSON-LD link import, paste fallback, review and new item categories | Pending UI review and migration |
 | 05 | Weekly plan | Built, pending review and migration |
 | 06 | Shopping list and item merging | Built, pending review and migration |
-| 07 | Offline and pantry | To do |
+| 07 | Offline and pantry | Built, pending review and migration |
 | 07b | The hidden card | To do |
 | 08 | Free helpers: suggestions and copy-paste AI | To do |
 | 09 | Launch and two-week trial | To do |
@@ -22,6 +22,46 @@ step 06 review, then migrations 02 through 06 in order.
 
 - `20261215000000_households_members.sql`: households, members, RLS, `sign_in_roster()`.
   Applied, RLS test passed, and the family has been added with `scripts/members.mjs`.
+
+## Step 07 handoff
+
+- [x] Offline list: every successful load of the week's list caches it (and everything List needs
+  to render it) in IndexedDB (`src/lib/offlineList.ts`, `idb-keyval`); a failed load falls back to
+  that cache, so List and Shop mode still work with no signal in the store. Checking a line off
+  while offline -- or while a live request just fails -- queues it instead of saving
+  (`src/lib/offlineQueue.ts`), and a banner says how many are waiting. The browser's `online`
+  event (or a leftover queue found when the screen opens) replays the queue in order, then
+  reloads the list; a failure partway through leaves the rest queued for next time.
+- [x] Pantry: a real Pantry tab -- staples first, then any other tracked item, grouped by
+  category, as chips you tap to cycle Have -> Low -> Out. "Add Low and Out to the list" writes a
+  `low` line for this week per item currently Low or Out, with no duplicates on a repeat tap.
+  Checking off a list line with an item flips that item's pantry row to Have (a database
+  trigger), which is also what keeps a replayed offline check-off right.
+- [x] Weekly check: Build list, on the List screen, first shows any staple still marked Have
+  ("Still have these?"); "Not anymore" flags one Low with a single tap, "Looks good, build it"
+  runs the usual build.
+- [x] New migration adds `pantry` with RLS (open to the whole household, same reasoning as
+  `list_items`), `set_pantry_status()`, the checked-off-flips-to-Have trigger, and
+  `add_low_to_list()`; it also extends the step 06 unique index so a `low` line dedupes the same
+  way a staple line does.
+- [x] `src/lib/offlineQueue.ts` is pure and has its own tests (add, replay, replay after a
+  failure).
+- [x] Claude Code review and local screenshot checks at both phone sizes (`npm run shots`),
+  plus a one-off Playwright run against a real Chromium (real IndexedDB, real `online`/`offline`
+  events) that checks off three lines offline, confirms nothing was sent while offline, then goes
+  back online and confirms all three sync.
+- [ ] Codex review
+- [ ] After 06, apply `supabase/migrations/20261218000000_offline_and_pantry.sql` and run
+  `supabase/tests/pantry_rls_test.sql`. This step also adds `supabase/tests/shopping_list_rls_test.sql`
+  for step 06's `list_items`, which had no test yet -- run that one right after the step 06
+  migration, before this one. Neither migration nor test has been run anywhere yet (no local
+  Postgres/PGlite in this environment) -- read them over once more before running them live.
+- Picked: the Weekly check only runs from List's Build list, not This Week's -- This Week doesn't
+  otherwise load pantry data, and the list is where staples actually live, so this keeps it to one
+  place. Pantry has no cook/admin gate, same reasoning as the list itself: everyone in the house
+  notices when something's running low. An item with no pantry row yet reads as Have, so the
+  first tap on a staple moves it to Low instead of doing nothing.
+- No live changes.
 
 ## Step 06 handoff
 

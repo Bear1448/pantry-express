@@ -81,6 +81,26 @@ helper.
 
 Run all of `supabase/tests/weekly_plan_rls_test.sql` in the SQL Editor. Check that it finishes without errors.
 
+### `20261217000000_shopping_list.sql`
+
+After the weekly plan migration, paste all of `supabase/migrations/20261217000000_shopping_list.sql`
+into the Supabase SQL Editor and run it once. It creates `list_items` with RLS open to the whole
+household (no cook/admin gate — the list is for whoever's in the store), `ensure_staples()` and
+`rebuild_recipe_list()`, and turns on realtime for the table.
+
+Run all of `supabase/tests/shopping_list_rls_test.sql` in the SQL Editor. Check that it finishes without errors.
+
+### `20261218000000_offline_and_pantry.sql`
+
+After the shopping list migration, paste all of `supabase/migrations/20261218000000_offline_and_pantry.sql`
+into the Supabase SQL Editor and run it once. It creates `pantry` with RLS open to the whole
+household (same reasoning as the list), `set_pantry_status()`, a trigger that flips an item's
+pantry row to Have whenever a list line with that item is checked off, and `add_low_to_list()`. It
+also extends the step 06 unique index so a low-stock list line dedupes the same way a staple line
+does.
+
+Run all of `supabase/tests/pantry_rls_test.sql` in the SQL Editor. Check that it finishes without errors.
+
 ## Add the family
 
 Once the households migration is applied:
