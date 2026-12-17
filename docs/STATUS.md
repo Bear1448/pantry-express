@@ -19,6 +19,44 @@ review, step 09 (this step's) review, then the actual launch (`docs/RUNBOOK.md` 
 | 08 | Free helpers: suggestions and copy-paste AI | Built, pending review, migration applied |
 | 09 | Launch and two-week trial | Built locally, pending review, deploy and the trial itself |
 
+## Production fix: recipe link import
+
+Link import was failing in production on Vercel for essentially every site (budgetbytes.com,
+simplyrecipes.com, ...) with "That site blocked us", even after the browser-looking headers from
+the previous fix. Diagnosis: Vercel's serverless functions run from shared datacenter IPs that a
+lot of recipe sites block at the CDN/bot-protection level (Cloudflare, Akamai and similar), no
+matter what headers the request carries -- a real non-2xx status was coming back, just always
+reported with the same message.
+
+- `server/recipePage.ts` now `console.error`s the real status code and host for every failure
+  (so it shows in Vercel's logs), and gives each failure reason its own message instead of
+  lumping them all into "blocked": 401/403 is still "blocked", 404 is "wasn't found", 429 is
+  "asking us to slow down", 5xx is "having trouble", anything else names its status code. A DNS
+  lookup that itself throws (previously an uncaught error reported as a generic "Couldn't read
+  that page") now gets its own "Couldn't find that site" message and its own log line, kept
+  separate from "Use a public recipe link..." (which stays for the actual unsafe-URL cases:
+  bad protocol, localhost, a resolved address that isn't public).
+- New fallback: `server/jinaReader.ts` asks the free, no-key `https://r.jina.ai/<url>` reader
+  service to fetch the page instead, from its own infrastructure, whenever the direct fetch
+  fails or succeeds with no schema.org `Recipe` JSON-LD. It asks for raw html (`X-Return-Format:
+  html`) so the existing JSON-LD parser still works; if a site ignores that and Jina simplifies
+  it to text/markdown anyway, that text goes through `splitRecipeText` -- the same parser Paste
+  text uses -- instead.
+- `api/import-recipe.ts` wires the fallback in: a URL our own safety checks already refused never
+  reaches Jina (no point routing a disallowed address through someone else); otherwise, if both
+  attempts come up empty, the direct fetch's own specific error message wins over a blanket
+  "No recipe found" whenever there was one to show.
+- The function keeps its 20-second Vercel limit in mind: the direct attempt still has its
+  original 10-second budget, and the Jina attempt gets its own 7-second one on top of that,
+  rather than reusing the same clock.
+- Tests: `server/recipePage.test.ts` covers every status message and the DNS-failure message;
+  `server/jinaReader.test.ts` covers both formats and its own failures, with the network mocked;
+  `server/import.test.ts` covers the two fallback paths end to end (blocked → Jina html, no
+  JSON-LD → Jina text), that both failing surfaces the direct error, and that an unsafe URL never
+  calls Jina at all.
+- No live changes, no new migration. Not deployed by this fix -- the next push to `main` carries
+  it live (`docs/DEPLOY.md`).
+
 ## Applied migrations
 
 - `20261215000000_households_members.sql`: households, members, RLS, `sign_in_roster()`.

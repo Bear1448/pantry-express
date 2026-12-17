@@ -6,9 +6,9 @@ import { expect, it, vi } from 'vitest'
 import { connect, recipePage } from './recipePage'
 
 const publicHost = async () => [{ address: '93.184.216.34', family: 4 }]
-function page(location?: string, chunks = [Buffer.from('ok')]) {
+function page(location?: string, chunks = [Buffer.from('ok')], status?: number) {
   return Object.assign(Readable.from(chunks), {
-    statusCode: location ? 302 : 200, headers: { location },
+    statusCode: status ?? (location ? 302 : 200), headers: { location },
   }) as unknown as IncomingMessage
 }
 
@@ -68,6 +68,19 @@ it('includes slow DNS in the ten second deadline', async () => {
   } finally {
     timer.mockRestore()
   }
+})
+
+it.each([
+  [401, 'blocked'], [403, 'blocked'], [404, "wasn't found"], [429, 'slow down'],
+  [500, 'having trouble'], [503, 'having trouble'], [418, 'status 418'],
+])('gives status %i its own message, not one catch-all "blocked"', async (status, text) => {
+  const request = vi.fn(async () => page(undefined, undefined, status))
+  await expect(recipePage('https://example.test', publicHost, request)).rejects.toThrow(text)
+})
+
+it('reports a DNS failure as its own thing, not as an unsafe URL', async () => {
+  const resolve = vi.fn(async () => { throw new Error('getaddrinfo ENOTFOUND example.test') })
+  await expect(recipePage('https://example.test', resolve)).rejects.toThrow('find that site')
 })
 
 it('counts streamed bytes even without Content-Length', async () => {

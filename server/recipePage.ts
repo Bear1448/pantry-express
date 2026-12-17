@@ -26,11 +26,25 @@ function isPublic(address: string) {
 }
 
 export class PageError extends Error {}
-const unsafe = 'Use a public recipe link starting with http:// or https://.'
+// Exported so callers (api/import-recipe.ts) can tell "the URL itself is bad" apart from every
+// other failure, without restating the string -- that's the one case where falling back to the
+// Jina reader would just be routing the same disallowed address through someone else.
+export const unsafe = 'Use a public recipe link starting with http:// or https://.'
 const tooBig = 'That page is too large. Try pasting the recipe text.'
 const limit = 2 * 1024 * 1024
 
 const resolveHost = (host: string) => lookup(host, { all: true })
+
+// Vercel's logs are the only way to see what a site actually sent back, so every failure logs
+// its real cause, and each gets a message that matches it instead of one catch-all "blocked".
+function statusMessage(status: number, host: string): string {
+  console.error(`recipePage: ${host} returned status ${status}`)
+  if (status === 401 || status === 403) return 'That site blocked us. Try pasting the recipe text.'
+  if (status === 404) return "That page wasn't found. Check the link, or try pasting the recipe text."
+  if (status === 429) return 'That site is asking us to slow down. Try again in a bit, or paste the recipe text.'
+  if (status >= 500) return 'That site is having trouble right now. Try again later, or paste the recipe text.'
+  return `That site returned an error (status ${status}). Try pasting the recipe text.`
+}
 
 // A plain Node request has no User-Agent, and most recipe sites 403 that -- look like a
 // normal desktop Chrome instead.
@@ -60,7 +74,10 @@ export function connect(url: URL, address: string, signal: AbortSignal) {
 export async function recipePage(input: string, resolve = resolveHost, request = connect) {
   const signal = AbortSignal.timeout(10_000)
   const timeout = new Promise<never>((_, reject) => {
-    signal.addEventListener('abort', () => reject(new PageError('That site took too long. Try pasting the recipe text.')))
+    signal.addEventListener('abort', () => {
+      console.error(`recipePage: timed out fetching ${input}`)
+      reject(new PageError('That site took too long. Try pasting the recipe text.'))
+    })
   })
   async function fetchPage() {
     let url = URL.parse(input)
@@ -69,8 +86,17 @@ export async function recipePage(input: string, resolve = resolveHost, request =
         throw new PageError(unsafe)
       const host = url.hostname.replace(/^\[|\]$/g, '')
       if (/(^|\.)localhost\.*$/i.test(host)) throw new PageError(unsafe)
-      const addresses = isIP(host) ? [host] : (await resolve(host)).map((row) => row.address)
-      if (!addresses.length || !addresses.every(isPublic)) throw new PageError(unsafe)
+      let addresses: string[]
+      try {
+        addresses = isIP(host) ? [host] : (await resolve(host)).map((row) => row.address)
+      } catch (error) {
+        console.error(`recipePage: DNS lookup failed for ${host}:`, error instanceof Error ? error.message : error)
+        throw new PageError("Couldn't find that site. Check the link, or try pasting the recipe text.")
+      }
+      if (!addresses.length || !addresses.every(isPublic)) {
+        console.error(`recipePage: ${host} resolved to a non-public address`, addresses)
+        throw new PageError(unsafe)
+      }
       signal.throwIfAborted()
       const response = await request(url, addresses[0], signal)
       try {
@@ -79,14 +105,19 @@ export async function recipePage(input: string, resolve = resolveHost, request =
           url = URL.parse(response.headers.location, url.href)
           continue
         }
-        if (status < 200 || status >= 300)
-          throw new PageError('That site blocked us. Try pasting the recipe text.')
-        if (Number(response.headers['content-length']) > limit) throw new PageError(tooBig)
+        if (status < 200 || status >= 300) throw new PageError(statusMessage(status, host))
+        if (Number(response.headers['content-length']) > limit) {
+          console.error(`recipePage: ${host} reported a too-large content-length`)
+          throw new PageError(tooBig)
+        }
         const chunks: Buffer[] = []
         let size = 0
         for await (const chunk of response) {
           size += chunk.length
-          if (size > limit) throw new PageError(tooBig)
+          if (size > limit) {
+            console.error(`recipePage: ${host} streamed past the size limit`)
+            throw new PageError(tooBig)
+          }
           chunks.push(chunk)
         }
         return Buffer.concat(chunks).toString()
@@ -94,6 +125,7 @@ export async function recipePage(input: string, resolve = resolveHost, request =
         response.destroy()
       }
     }
+    console.error(`recipePage: too many redirects starting from ${input}, last at ${url?.href}`)
     throw new PageError('Too many redirects. Try pasting the recipe text.')
   }
   return Promise.race([fetchPage(), timeout])
