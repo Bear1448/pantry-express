@@ -19,6 +19,27 @@ review, step 09 (this step's) review, then the actual launch (`docs/RUNBOOK.md` 
 | 08 | Free helpers: suggestions and copy-paste AI | Built, pending review, migration applied |
 | 09 | Launch and two-week trial | Built locally, pending review, deploy and the trial itself |
 
+## Production fix: pasted recipe text showing everything twice
+
+"Paste text instead" on recipe import could show two full sets of ingredients and/or steps on
+the Review recipe screen. `src/lib/splitRecipeText.ts` treated every repeat of an Ingredients or
+Instructions heading as more of the same recipe, merging it into the one list -- useful for a
+recipe genuinely split into sub-groups ("For the sauce", "For the filling"), but wrong once the
+whole recipe has already been found once: a copied page often has the recipe card twice (a print
+view, a "jump to recipe" target, or separate mobile/desktop layouts both in the DOM), so
+selecting and copying the page pastes the whole thing twice. It wasn't a double submit, a
+StrictMode effect, or appended-instead-of-replaced state -- `RecipeForm`'s ingredient and step
+state is each built once, from a plain `useState` initializer, and that held up under a
+StrictMode-wrapped render in the new test.
+
+Fix: once both an ingredients line and a steps line have been found, a heading showing up again
+starts the second copy, not a new sub-group, so parsing stops there instead of merging it in.
+Sub-grouped ingredients (a second Ingredients heading before any Directions/Instructions) still
+merge as before. Tests: `src/lib/splitRecipeText.test.ts` covers the sub-group case, the repeated-
+whole-recipe case, and a typical single-copy paste; `src/screens/RecipeImport.test.tsx` (new)
+renders the real Paste text screen under StrictMode and checks the Review recipe screen shows
+each ingredient and step once. No new migration, no live changes.
+
 ## Production fix: recipe link import
 
 Link import was failing in production on Vercel for essentially every site (budgetbytes.com,
