@@ -93,6 +93,15 @@ export function MinusIcon({ className }: IconProps) {
   )
 }
 
+// rotate-180 gives the down arrow, same as ThumbsUpIcon's two states
+export function ChevronUpIcon({ className }: IconProps) {
+  return (
+    <svg {...common} className={className} aria-hidden="true">
+      <path d="M5 15l7-7 7 7" />
+    </svg>
+  )
+}
+
 export function XIcon({ className }: IconProps) {
   return (
     <svg {...common} className={className} aria-hidden="true">

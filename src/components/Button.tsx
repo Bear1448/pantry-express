@@ -4,6 +4,7 @@ const VARIANTS = {
   primary: 'bg-basil text-white disabled:bg-basil-tint disabled:text-ink-2',
   secondary: 'border-2 border-ink bg-transparent text-ink disabled:opacity-40',
   pill: 'rounded-full bg-saffron text-ink disabled:opacity-40',
+  danger: 'border-2 border-tomato bg-transparent text-tomato disabled:opacity-40',
 } as const
 
 export type ButtonVariant = keyof typeof VARIANTS

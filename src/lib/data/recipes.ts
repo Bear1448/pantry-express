@@ -173,6 +173,13 @@ export async function saveAiRecipeDraft(fields: RecipeFields & { total_minutes: 
   return data
 }
 
+// The app's "delete": there's no delete grant on recipes, so this calls retire_recipe()
+// (sets status 'retired' and clears any uncooked night still pointing at it) instead.
+// Cook/admin only -- the database rejects anyone else.
+export async function retireRecipe(id: string) {
+  await supabase.rpc('retire_recipe', { p_id: id }).throwOnError()
+}
+
 export async function rate(
   household_id: string,
   recipe_id: string,

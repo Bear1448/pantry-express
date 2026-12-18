@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { Card } from '../components/Card'
 import { RecipeThumbnail } from '../components/RecipeThumbnail'
 import { Tag } from '../components/Tag'
@@ -9,12 +9,9 @@ import { TabHeader } from '../components/TabHeader'
 import { SettingsData } from '../components/SettingsPage'
 import { BackIcon, MinusIcon, PlusIcon, ThumbsUpIcon } from '../components/icons'
 import { useMe, type Me } from '../lib/me'
-import { loadRecipePage, rate, type Rating, type RecipeIngredient } from '../lib/data/recipes'
+import { loadRecipePage, rate, retireRecipe, type Rating, type RecipeIngredient } from '../lib/data/recipes'
 import { formatQty, isCounted, pluralUnit, scaleQty } from '../lib/scale'
 import type { Item } from '../lib/data/items'
-
-const editLink =
-  'flex min-h-[46px] w-full items-center justify-center rounded-[14px] border-2 border-ink px-5 text-[15px] font-semibold text-ink'
 
 function todayLocal() {
   const d = new Date()
@@ -58,10 +55,27 @@ function RecipeBody({
   recipeId: string
   me: Me
 } & Awaited<ReturnType<typeof loadRecipePage>>) {
+  const navigate = useNavigate()
   const [servings, setServings] = useState(headcount)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const scalable = ingredients.filter((ing) => ing.qty != null && items.some((i) => i.id === ing.item_id))
   const canScale = scalable.length > 0
   const hasUnscaled = ingredients.length > scalable.length
+  const canDelete = me.role !== 'helper'
+
+  async function deleteRecipe() {
+    if (!window.confirm(`Delete "${recipe.title}"? This can't be undone.`)) return
+    setDeleting(true)
+    setDeleteError('')
+    try {
+      await retireRecipe(recipeId)
+      navigate('/recipes')
+    } catch {
+      setDeleteError("We couldn't delete this recipe. Check your connection and try again.")
+      setDeleting(false)
+    }
+  }
 
   return (
     <>
@@ -89,6 +103,19 @@ function RecipeBody({
             </span>
           ))}
         </div>
+        <div className="mt-3 flex gap-3">
+          <Link to={`/recipes/${recipeId}/edit`} className="flex min-h-11 grow items-center justify-center rounded-[14px] border-2 border-ink px-4 text-[15px] font-semibold text-ink">
+            Edit recipe
+          </Link>
+          {canDelete && (
+            <Button type="button" variant="danger" disabled={deleting}
+              onClick={() => void deleteRecipe()}
+              className="grow">
+              {deleting ? 'Deleting…' : 'Delete recipe'}
+            </Button>
+          )}
+        </div>
+        {deleteError && <p role="alert" className="mt-2 text-tomato">{deleteError}</p>}
       </Card>
 
       <Card className="mb-3 border border-line p-4">
@@ -160,10 +187,6 @@ function RecipeBody({
         memberId={me.memberId}
         existing={ratings.filter((r) => r.member_id === me.memberId)}
       />
-
-      <Link to={`/recipes/${recipeId}/edit`} className={editLink}>
-        Edit recipe
-      </Link>
     </>
   )
 }

@@ -17,4 +17,9 @@ describe('Button', () => {
     render(<Button variant="pill">Suggest</Button>)
     expect(screen.getByRole('button', { name: 'Suggest' })).toHaveClass('rounded-full', 'bg-saffron')
   })
+
+  it('renders the danger variant with a tomato border', () => {
+    render(<Button variant="danger">Delete recipe</Button>)
+    expect(screen.getByRole('button', { name: 'Delete recipe' })).toHaveClass('border-tomato', 'text-tomato')
+  })
 })
