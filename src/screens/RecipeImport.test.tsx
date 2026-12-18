@@ -31,6 +31,7 @@ it('shows exactly one set of ingredients and steps after pasting a typical recip
   expect(await screen.findByRole('heading', { name: 'Review recipe' })).toBeInTheDocument()
   expect(screen.getAllByText('4 tomatoes')).toHaveLength(1)
   expect(screen.getAllByText('1 cup stock')).toHaveLength(1)
-  const steps = screen.getByLabelText(/Steps/) as HTMLTextAreaElement
-  expect(steps.value).toBe('Simmer\nBlend')
+  expect((screen.getByLabelText('Step 1') as HTMLTextAreaElement).value).toBe('Simmer')
+  expect((screen.getByLabelText('Step 2') as HTMLTextAreaElement).value).toBe('Blend')
+  expect(screen.queryByLabelText('Step 3')).not.toBeInTheDocument()
 })

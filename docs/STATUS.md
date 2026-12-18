@@ -19,6 +19,54 @@ review, step 09 (this step's) review, then the actual launch (`docs/RUNBOOK.md` 
 | 08 | Free helpers: suggestions and copy-paste AI | Built, pending review, migration applied |
 | 09 | Launch and two-week trial | Built locally, pending review, deploy and the trial itself |
 
+## Recipe editing and delete
+
+Recipe detail now has one Edit button and, for cooks and admins, a Delete button right under the
+title, replacing the old link at the bottom of the page. Edit opens the same form as before, now
+rewritten so every field is editable in place: ingredient and step rows can be reordered (up/down)
+or removed, a wrong ingredient match can be fixed from its own dropdown, and steps are their own
+rows instead of one big textarea. Leaving the form with changes unsaved -- Cancel, the header back
+link, or closing the tab -- asks for confirmation first; saving with nothing changed doesn't ask.
+
+Delete archives instead of removing the row: there's no delete grant on `recipes` (the step 03
+migration already says so in a comment), and ratings, `recipe_stats` and past plan nights never
+filter by status, so a retired recipe's history reads exactly the same as before. A hard delete
+would have had to either cascade through ratings and plan history (losing it) or null out foreign
+keys everywhere it's referenced (more moving parts for the same result retiring already gives for
+free). The one place a stale reference could still look broken -- a future, uncooked night still
+pointing at a recipe that just disappeared from the picker -- gets cleared back to unplanned by the
+same call; an already-cooked night and a leftovers night (food that's already in the fridge, not
+the recipe's catalog status) are left alone.
+
+- New migration `20261221000000_recipe_delete.sql`: `retire_recipe(p_id)` sets `status =
+  'retired'` and clears `kind`/`recipe_id`/`cook_id`/`try_it`/`backup_cook_id` on any uncooked
+  `plan_entries` row still pointing at it; a new trigger blocks any change into or out of
+  `'retired'` by anyone who isn't a cook or admin, through `retire_recipe()` or a plain update
+  alike, without touching `save_ai_recipe()`'s unrelated active-to-draft transition. Gated with
+  `can_edit_plan()`, the same cook/admin check the rest of the plan already uses. **Not run
+  anywhere -- Jake runs it by hand (`docs/RUNBOOK.md`).**
+- New RLS test `supabase/tests/recipe_delete_rls_test.sql`: a helper can't retire a recipe, by
+  either path; a cook can't retire another household's recipe; retiring clears a future uncooked
+  night but leaves a leftovers night and an already-cooked night alone; ratings and `recipe_stats`
+  still show the retired recipe; a cook can restore one by setting it back to `active`. **Not run
+  either -- run it after the migration.**
+- `src/lib/data/recipes.ts`: new `retireRecipe()`, a thin wrapper over the RPC.
+- `src/components/Button.tsx`: new `danger` variant (tomato border, transparent background) for
+  the Delete button -- added as a variant rather than overriding `secondary`'s classes, since
+  Tailwind doesn't guarantee a later class in a string wins over one already in the variant.
+- `src/components/icons.tsx`: new `ChevronUpIcon`, rotated 180° for "move down", same trick as
+  the existing `ThumbsUpIcon`.
+- Tests: `src/components/Button.test.tsx` (danger variant), `src/screens/RecipeDetail.test.tsx`
+  (new -- Edit always shows, Delete only for non-helpers, confirm names the recipe, a cancelled
+  confirm changes nothing), `src/screens/RecipeForm.test.tsx` (new -- loads existing ingredients
+  and steps, reorders and removes rows of each, fixes a wrong match, warns before an unsaved
+  Cancel and not an unsaved one, saves a new recipe with its rows in order).
+- `npm run shots` updated for the new steps UI (`Add step` then fill each row's own field,
+  instead of one multi-line fill) and to find the title field by its label now that the title
+  input no longer carries a `name` attribute (nothing reads it anymore -- the form is fully
+  controlled, not `FormData`-based).
+- No live changes.
+
 ## Production fix: pasted recipe text showing everything twice
 
 "Paste text instead" on recipe import could show two full sets of ingredients and/or steps on

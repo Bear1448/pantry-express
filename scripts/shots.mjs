@@ -818,7 +818,10 @@ async function shootSignedInScreens(browser, base, viewport) {
   await page.getByLabel(/Tags/).fill('breakfast')
   await page.getByPlaceholder('2 cups chopped onion\n1 lb ground beef').fill('2 cups flour\n2 eggs')
   await page.getByRole('button', { name: 'Add lines' }).click()
-  await page.getByLabel(/Steps/).fill('Mix batter\nCook on a griddle')
+  await page.getByRole('button', { name: 'Add step' }).click()
+  await page.getByLabel('Step 1', { exact: true }).fill('Mix batter')
+  await page.getByRole('button', { name: 'Add step' }).click()
+  await page.getByLabel('Step 2', { exact: true }).fill('Cook on a griddle')
   await page.evaluate(() => window.scrollTo(0, 0))
   await shoot(page, '19-add-recipe', viewport)
   await page.getByRole('button', { name: 'Save recipe' }).click()
@@ -877,7 +880,7 @@ async function shootSignedInScreens(browser, base, viewport) {
   await shoot(page, '23-paste', viewport)
   await page.getByRole('button', { name: 'Review recipe' }).click()
   await page.getByText('Check this over, then save').waitFor()
-  if (await page.locator('input[name=title]').inputValue() !== 'Lemon rice') throw new Error('Missing paste title')
+  if (await page.getByLabel('Title', { exact: true }).inputValue() !== 'Lemon rice') throw new Error('Missing paste title')
 
   await context.close()
 }
