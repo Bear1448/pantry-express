@@ -318,7 +318,7 @@ function ListBody({ weekStart, meId, data }: { weekStart: string; meId: string; 
       : lines.flatMap((l) => {
           if (l.source !== 'recipe' || !l.needed_on) return [l]
           if (l.needed_on > selectedDay) return []
-          const { qty, unit } = sumThroughDay(l.by_date, selectedDay)
+          const { qty, unit } = sumThroughDay(l.by_date ?? [], selectedDay)
           return [{ ...l, qty, unit }]
         })
 
@@ -660,7 +660,7 @@ function ListRow({
   const checker = members.find((m) => m.id === line.checked_by)
   const adder = members.find((m) => m.id === line.added_by)
   const from = line.from_recipe_ids.map((id) => recipes.find((r) => r.id === id)?.title).filter((t): t is string => Boolean(t))
-  const dayTag = line.source === 'recipe' ? dayTagText(line.by_date) : null
+  const dayTag = line.source === 'recipe' ? dayTagText(line.by_date ?? []) : null
   const amount = line.qty != null ? formatQty(line.qty) : null
   const unit = line.unit && line.qty != null ? pluralUnit(line.unit, line.qty) : line.unit
   const checkMarkColor = categoryTextColor(aisleColor) === 'text-white' ? '#ffffff' : '#18211C'

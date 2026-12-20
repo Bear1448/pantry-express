@@ -19,6 +19,32 @@ review, step 09 (this step's) review, then the actual launch (`docs/RUNBOOK.md` 
 | 08 | Free helpers: suggestions and copy-paste AI | Built, pending review, migration applied |
 | 09 | Launch and two-week trial | Built locally, pending review, deploy and the trial itself |
 
+## Production fix: List screen crash on a failed load
+
+A failed `list_items` query could leave the List screen's own `data` resolving with `undefined`
+instead of throwing, and the screen crashed on `.length` right after -- a blank white screen,
+since nothing caught it.
+
+- `src/lib/data/list.ts`: `loadList()` and `buildRecipeList()`'s final `rebuild_recipe_list` read
+  both now throw explicitly if the query comes back with neither rows nor a reported error (seen
+  on a flaky connection) -- `throwOnError()` alone only throws when Postgrest actually reports an
+  error, so this was the gap. A failed load now rejects properly, which the List screen's existing
+  `SettingsData` wrapper already turns into its normal "We couldn't load this page" card instead of
+  crashing.
+- `by_date` is read with `?? []` everywhere a `ListItem` or merged line coming from outside the
+  current render might not have it yet (a stale offline cache, mainly): `src/screens/ShoppingList.tsx`'s
+  `dayTagText`/`sumThroughDay` calls, and `list.ts`'s own `rebuild_recipe_list` payload.
+- New top-level `src/components/ErrorBoundary.tsx` (class component, the one kind of render crash
+  a screen's own load-error card can't catch, since it only covers failures before the first
+  render), wrapped around the whole app in `src/main.tsx`, outside the router -- a friendly
+  "Something went wrong." card with a Reload button, so any future crash like this one is a dead
+  end instead of a blank screen, on any screen.
+- Tests: `src/lib/data/list.test.ts` (new) checks `loadList` throws on a query that resolves with
+  no data and no error; `src/screens/ShoppingList.test.tsx` adds a failed-list-load case (the
+  normal error card shows, not a crash); `src/components/ErrorBoundary.test.tsx` (new) checks the
+  fallback card renders over a throwing child and Reload calls `location.reload()`.
+- No new migration, no live changes.
+
 ## List by date
 
 The List tab can now show what's needed for just the next few dinners instead of the whole week:

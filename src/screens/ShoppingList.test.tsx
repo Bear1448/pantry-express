@@ -195,6 +195,14 @@ describe('ShoppingList', () => {
     expect(screen.getByText('for Weeknight Tacos')).toBeInTheDocument()
   })
 
+  it('shows the normal error card instead of crashing when the list fails to load', async () => {
+    setPage()
+    loadListPageMock.mockRejectedValue(new Error('network down'))
+    renderList()
+    await waitFor(() => expect(screen.getByText(/couldn.t load this page/i)).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+
   it('checking a line off saves it and strikes it through', async () => {
     const user = userEvent.setup()
     setPage()

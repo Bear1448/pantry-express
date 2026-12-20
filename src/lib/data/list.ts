@@ -39,6 +39,11 @@ export async function loadList(weekStart: string) {
     .order('text')
     .returns<ListItem[]>()
     .throwOnError()
+  // throwOnError() only throws when the query reports an error; a request that comes back
+  // with neither rows nor an error (seen in practice on a flaky connection) left this
+  // resolving with undefined, which crashed the screen downstream instead of showing its
+  // normal error card -- fail loudly here instead of passing bad data on.
+  if (!data) throw new Error("Couldn't load the list.")
   return data
 }
 
@@ -143,10 +148,11 @@ export async function buildRecipeList(weekStart: string) {
         qty,
         unit,
         from_recipe_ids,
-        by_date,
+        by_date: by_date ?? [],
       })),
     })
     .returns<ListItem[]>()
     .throwOnError()
+  if (!data) throw new Error("Couldn't build the list.")
   return data
 }

@@ -9,18 +9,21 @@ import '@fontsource/inter/latin-600.css'
 import '@fontsource/inter/latin-700.css'
 import '@fontsource/inter/latin-800.css'
 import { App } from './App.tsx'
+import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { CardFoundProvider } from './lib/cardFound.tsx'
 import { MeProvider } from './lib/me.tsx'
 import './index.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <MeProvider>
-        <CardFoundProvider>
-          <App />
-        </CardFoundProvider>
-      </MeProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <MeProvider>
+          <CardFoundProvider>
+            <App />
+          </CardFoundProvider>
+        </MeProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   </StrictMode>,
 )
