@@ -19,6 +19,45 @@ review, step 09 (this step's) review, then the actual launch (`docs/RUNBOOK.md` 
 | 08 | Free helpers: suggestions and copy-paste AI | Built, pending review, migration applied |
 | 09 | Launch and two-week trial | Built locally, pending review, deploy and the trial itself |
 
+## List by date
+
+The List tab can now show what's needed for just the next few dinners instead of the whole week:
+a row of day chips under the header (Whole week, then one per day that has a recipe line) narrows
+the recipe lines down to what's needed on or before the picked day, re-summed from each line's own
+per-night amounts. Staples, extras and low-stock lines have no night of their own, so they always
+show. The choice lives in component state for the session, not the database, and Shop mode reads
+off the same filtered list.
+
+- `src/lib/mergeList.ts`: `IngredientLine` carries the plan night's `date`; every `MergedLine` now
+  also carries `by_date` (one `{ date, qty, unit }` entry per night that contributed, in date
+  order, same unit-agreement rules as the line itself). A counted unit rounds up separately for
+  each day, not by summing the days' already-rounded amounts back together. `buildRecipeList`
+  (`src/lib/data/list.ts`) passes each night's `date` through and sends `by_date` on to
+  `rebuild_recipe_list`; the database works out `needed_on` (the earliest date in it) itself
+  rather than being told twice.
+- New migration `20261223000000_list_by_date.sql` (`create or replace function
+  rebuild_recipe_list`, not a new one -- the step 06 migration is already applied) adds
+  `list_items.needed_on` (date, null for staples/extras/low) and `by_date` (jsonb, default
+  `'[]'`). A new assertion in `supabase/tests/shopping_list_rls_test.sql` covers both. **Not
+  applied or run against the live database yet.**
+- `src/screens/ShoppingList.tsx`: the day chips (today's chip, if this week has one, jumps to the
+  front so it's visible without scrolling); picking a day keeps every staple/extra/low line, drops
+  a recipe line needed only after that day, and re-sums the rest from `by_date` through that day. A
+  recipe line also gets a small "for Mon" (or "Mon, Thu") tag from its own `by_date`, alongside the
+  existing "for &lt;recipe&gt;" text.
+- Tests: `src/lib/mergeList.test.ts` adds the two-nights-keep-their-own-dates case, the
+  per-day-rounds-separately case, and the unmatched-line-keeps-its-single-date case, on top of the
+  existing six. `src/screens/ShoppingList.test.tsx` covers the day chips appearing, narrowing the
+  list to a picked day, and today's chip ordering.
+- `npm run shots` (both phone sizes): a new `05d-list-byday` shot picks the Taco Tuesday chip after
+  Build list (this week's only still-to-cook recipe night, since Sunday's already cooked and
+  Suggest a week leaves the rest blank with just the one fixture recipe).
+- Found, not fixed here: the post-rebuild list shows a recipe line's raw ingredient text ("8 flour
+  tortillas") rather than the matched item's catalog name ("Flour tortillas") -- pre-existing in
+  `buildRecipeList`'s `name: ing.raw_text` (step 06), just never screenshotted before since no
+  earlier shot waited past a real rebuild. Worth a look, unrelated to this step.
+- Not deployed, no live changes. Jake runs the migration and the RLS test himself.
+
 ## Bulk recipe seeding
 
 Jake can now add the family's usual recipes in bulk, from one file, without going through the

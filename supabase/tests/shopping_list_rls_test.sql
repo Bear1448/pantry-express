@@ -97,6 +97,24 @@ begin
   if (select count(*) from list_items where source = 'staple') <> 1 then
     raise exception 'rebuild_recipe_list touched the staple line';
   end if;
+
+  -- list-by-date: needed_on is the earliest night in by_date, and by_date itself is written
+  -- as given -- one entry per night, not recomputed here.
+  perform rebuild_recipe_list('2026-12-13', jsonb_build_array(jsonb_build_object(
+    'item_id', current_setting('test.milk')::uuid, 'text', 'Milk', 'qty', 3, 'unit', 'gallon',
+    'from_recipe_ids', jsonb_build_array(),
+    'by_date', jsonb_build_array(
+      jsonb_build_object('date', '2026-12-16', 'qty', 2, 'unit', 'gallon'),
+      jsonb_build_object('date', '2026-12-14', 'qty', 1, 'unit', 'gallon')))));
+  if (select needed_on from list_items where source = 'recipe' and item_id = current_setting('test.milk')::uuid) <> '2026-12-14' then
+    raise exception 'needed_on was not the earliest night in by_date';
+  end if;
+  if (select by_date from list_items where source = 'recipe' and item_id = current_setting('test.milk')::uuid) <>
+    jsonb_build_array(jsonb_build_object('date', '2026-12-16', 'qty', 2, 'unit', 'gallon'),
+      jsonb_build_object('date', '2026-12-14', 'qty', 1, 'unit', 'gallon')) then
+    raise exception 'by_date was not written as given';
+  end if;
+
   perform rebuild_recipe_list('2026-12-13', '[]'::jsonb);
   if exists(select from list_items where source = 'recipe') then
     raise exception 'rebuild_recipe_list with no lines left old recipe lines behind';

@@ -1,9 +1,9 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { ShoppingList } from './ShoppingList'
-import { todayKey, weekStartKey } from '../lib/week'
+import { fromDateKey, todayKey, weekDates, weekStartKey } from '../lib/week'
 
 vi.mock('../lib/supabase', () => ({
   supabase: {},
@@ -114,6 +114,8 @@ function makeLine(overrides: Partial<Record<string, unknown>> = {}) {
     added_by: null,
     checked_by: null,
     checked_at: null,
+    needed_on: null,
+    by_date: [],
     ...overrides,
   }
 }
@@ -325,5 +327,98 @@ describe('ShoppingList', () => {
 
     await user.click(screen.getByRole('button', { name: 'Looks good, build it' }))
     await waitFor(() => expect(buildRecipeListMock).toHaveBeenCalledWith(weekStartKey(todayKey())))
+  })
+
+  it('shows a day chip per recipe night, with a tag on the line, and narrows what is shown to that day', async () => {
+    const user = userEvent.setup()
+    const dates = weekDates(weekStartKey(todayKey()))
+    const monday = dates[1]
+    const wednesday = dates[3]
+    setPage({
+      lines: [
+        makeLine({ id: 'li1', text: 'Onion', qty: 3, unit: 'each', needed_on: monday, by_date: [{ date: monday, qty: 3, unit: 'each' }] }),
+        makeLine({
+          id: 'li2',
+          item_id: 'carrot',
+          text: 'Carrots',
+          qty: 2,
+          unit: 'each',
+          needed_on: wednesday,
+          by_date: [{ date: wednesday, qty: 2, unit: 'each' }],
+        }),
+        makeLine({ id: 'li3', item_id: null, text: 'Milk', qty: null, unit: 'gallon', source: 'staple', from_recipe_ids: [] }),
+      ],
+    })
+    renderList()
+    await waitFor(() => expect(screen.getByText('Onion')).toBeInTheDocument())
+    expect(screen.getByText('for Mon')).toBeInTheDocument()
+
+    const monLabel = `Mon ${fromDateKey(monday).getDate()}`
+    const wedLabel = `Wed ${fromDateKey(wednesday).getDate()}`
+    expect(screen.getByRole('button', { name: monLabel })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: wedLabel })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: monLabel }))
+
+    expect(screen.getByText('Onion')).toBeInTheDocument()
+    expect(screen.queryByText('Carrots')).not.toBeInTheDocument()
+    expect(screen.getByText('Milk')).toBeInTheDocument()
+  })
+
+  it('sums a multi-night line down to just the nights on or before the selected day', async () => {
+    const user = userEvent.setup()
+    const dates = weekDates(weekStartKey(todayKey()))
+    const sunday = dates[0]
+    const tuesday = dates[2]
+    setPage({
+      lines: [
+        makeLine({
+          id: 'li1',
+          text: 'Onion',
+          qty: 3,
+          unit: 'each',
+          needed_on: sunday,
+          by_date: [
+            { date: sunday, qty: 1, unit: 'each' },
+            { date: tuesday, qty: 2, unit: 'each' },
+          ],
+        }),
+      ],
+    })
+    renderList()
+    await waitFor(() => expect(screen.getByText('Onion')).toBeInTheDocument())
+    expect(screen.getByText('3 each')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: `Sun ${fromDateKey(sunday).getDate()}` }))
+
+    expect(screen.getByText('1 each')).toBeInTheDocument()
+    expect(screen.queryByText('3 each')).not.toBeInTheDocument()
+  })
+
+  it('puts today right after Whole week when today has a recipe line', async () => {
+    const dates = weekDates(weekStartKey(todayKey()))
+    const today = todayKey()
+    const other = dates.find((d) => d !== today) ?? dates[0]
+    setPage({
+      lines: [
+        makeLine({ id: 'li1', text: 'Onion', needed_on: other, by_date: [{ date: other, qty: 3, unit: 'each' }] }),
+        makeLine({
+          id: 'li2',
+          item_id: 'carrot',
+          text: 'Carrots',
+          needed_on: today,
+          by_date: [{ date: today, qty: 1, unit: 'each' }],
+        }),
+      ],
+    })
+    renderList()
+    await waitFor(() => expect(screen.getByText('Onion')).toBeInTheDocument())
+
+    const chipGroup = screen.getByRole('group', { name: "Show what's needed through" })
+    const labels = within(chipGroup)
+      .getAllByRole('button')
+      .map((b) => b.textContent)
+    expect(labels[0]).toBe('Whole week')
+    expect(labels[1]).toContain(String(fromDateKey(today).getDate()))
   })
 })

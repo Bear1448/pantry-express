@@ -155,6 +155,14 @@ Node's loader can't resolve.
   printed at the end so you can add it in Settings > Items or fix the match by hand.
 - Prints how many were added and how many were skipped.
 
+## List by date
+
+Paste `supabase/migrations/20261223000000_list_by_date.sql` into the Supabase SQL Editor and run
+it once -- it adds `needed_on` and `by_date` to `list_items` and recreates `rebuild_recipe_list()`
+(`create or replace`, not a new function) to fill them in. Run all of
+`supabase/tests/shopping_list_rls_test.sql` again in the SQL Editor; check that it finishes
+without errors.
+
 ## Add the family
 
 Once the households migration is applied:

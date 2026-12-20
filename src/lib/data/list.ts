@@ -1,9 +1,10 @@
 import { supabase } from '../supabase'
 import { isCounted, scaleQty } from '../scale'
-import { mergeList, type IngredientLine } from '../mergeList'
+import { mergeList, type DateAmount, type IngredientLine } from '../mergeList'
 import { loadWeek } from './plan'
 import { loadRecipe } from './recipes'
 
+export type { DateAmount }
 export type ListSource = 'recipe' | 'staple' | 'extra' | 'low'
 
 export interface ListItemFields {
@@ -15,6 +16,10 @@ export interface ListItemFields {
   source: ListSource
   from_recipe_ids: string[]
   have_it: boolean
+  // the earliest night a recipe line is needed for (rebuild_recipe_list works this out from
+  // by_date); null for staples, extras and low-stock lines, which have no night of their own.
+  needed_on: string | null
+  by_date: DateAmount[]
 }
 export type ListItem = ListItemFields & {
   id: string
@@ -24,7 +29,7 @@ export type ListItem = ListItemFields & {
 }
 
 const columns =
-  'id,item_id,text,qty,unit,store_id,source,from_recipe_ids,have_it,added_by,checked_by,checked_at'
+  'id,item_id,text,qty,unit,store_id,source,from_recipe_ids,have_it,needed_on,by_date,added_by,checked_by,checked_at'
 
 export async function loadList(weekStart: string) {
   const { data } = await supabase
@@ -124,6 +129,7 @@ export async function buildRecipeList(weekStart: string) {
       qty: ing.qty == null ? null : scaleQty(ing.qty, recipe.servings, night.headcount, isCounted(ing.unit)),
       unit: ing.unit,
       recipe_id: night.recipe_id as string,
+      date: night.date,
     }))
   })
 
@@ -131,12 +137,13 @@ export async function buildRecipeList(weekStart: string) {
   const { data } = await supabase
     .rpc('rebuild_recipe_list', {
       p_week_start: weekStart,
-      p_lines: merged.map(({ item_id, text, qty, unit, from_recipe_ids }) => ({
+      p_lines: merged.map(({ item_id, text, qty, unit, from_recipe_ids, by_date }) => ({
         item_id,
         text,
         qty,
         unit,
         from_recipe_ids,
+        by_date,
       })),
     })
     .returns<ListItem[]>()

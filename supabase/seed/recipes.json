@@ -586,5 +586,76 @@
     ],
     "notes": null,
     "source_url": null
+  },
+  {
+    "title": "Frozen Lasagna",
+    "servings": 8,
+    "difficulty": "easy",
+    "makes_leftovers": false,
+    "total_minutes": 100,
+    "tags": [
+      "frozen",
+      "heat and eat",
+      "pasta"
+    ],
+    "ingredients": [
+      "1 frozen lasagna (family size)",
+      "1 bag frozen broccoli"
+    ],
+    "steps": [
+      "Heat the oven per the box, usually 375 F.",
+      "Bake the lasagna covered for the time on the box (often 75 to 90 minutes from frozen), then uncover for the last 15 minutes.",
+      "Cook the broccoli per the bag while it rests 10 minutes."
+    ],
+    "notes": "Check the box: times vary by brand and size.",
+    "source_url": null
+  },
+  {
+    "title": "Frozen Pizza",
+    "servings": 8,
+    "difficulty": "easy",
+    "makes_leftovers": false,
+    "total_minutes": 25,
+    "tags": [
+      "frozen",
+      "heat and eat",
+      "pizza"
+    ],
+    "ingredients": [
+      "3 frozen pizza"
+    ],
+    "steps": [
+      "Heat the oven per the box, usually 400 to 425 F.",
+      "Bake the pizzas right on the rack for the time on the box, about 15 to 20 minutes, until the cheese bubbles.",
+      "Let them sit 2 minutes before cutting."
+    ],
+    "notes": null,
+    "source_url": null
+  },
+  {
+    "title": "Chicken Nuggets",
+    "servings": 8,
+    "difficulty": "easy",
+    "makes_leftovers": false,
+    "total_minutes": 25,
+    "tags": [
+      "frozen",
+      "heat and eat",
+      "chicken",
+      "kids"
+    ],
+    "ingredients": [
+      "2 bags chicken nuggets",
+      "1 bag French fries",
+      "1 bag frozen corn",
+      "ketchup"
+    ],
+    "steps": [
+      "Heat the oven to 425 F.",
+      "Bake the fries and nuggets on sheet pans for the times on their bags, putting the fries in first since they usually take longer.",
+      "Cook the corn per the bag and serve with ketchup."
+    ],
+    "notes": null,
+    "source_url": null
   }
 ]

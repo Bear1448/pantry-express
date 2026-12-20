@@ -9,8 +9,9 @@ import { BackIcon, CheckIcon, PlusIcon, XIcon } from '../components/icons'
 import { useMe } from '../lib/me'
 import { categoryTextColor } from '../lib/categoryColor'
 import { findItem } from '../lib/findItem'
-import { formatQty, pluralUnit } from '../lib/scale'
+import { formatQty, isCounted, pluralUnit } from '../lib/scale'
 import { fromDateKey, todayKey, weekStartKey } from '../lib/week'
+import type { DateAmount } from '../lib/mergeList'
 import { loadItems, type Item } from '../lib/data/items'
 import { loadAisles, loadStores, type Category, type Store } from '../lib/data/stores'
 import { loadMembers, type MemberSummary } from '../lib/data/members'
@@ -42,8 +43,37 @@ interface StoreGroupData {
   aisles: AisleGroupData[]
 }
 
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
 function weekLabel(weekStart: string) {
   return fromDateKey(weekStart).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+function dayAndDate(dateKey: string) {
+  const date = fromDateKey(dateKey)
+  return { day: DAY_NAMES[date.getDay()], num: date.getDate() }
+}
+
+// What a recipe line's own tag says: the day(s) it's actually needed for, short names in
+// date order ("for Mon" or "for Mon, Thu") -- more useful here than the recipe's title once
+// a line is folded in from more than one night.
+function dayTagText(byDate: DateAmount[]): string | null {
+  if (byDate.length === 0) return null
+  return byDate.map((d) => DAY_NAMES[fromDateKey(d.date).getDay()]).join(', ')
+}
+
+// Re-sums a recipe line's by_date entries through (and including) throughDate, the same
+// unit rules mergeList.ts's own sumGroup/byDate use: a counted unit rounds up once summed,
+// and a day range that mixes units falls back to null/null rather than guessing.
+function sumThroughDay(byDate: DateAmount[], throughDate: string): { qty: number | null; unit: string | null } {
+  const entries = byDate.filter((d) => d.date <= throughDate)
+  const unitKeys = [...new Set(entries.map((e) => e.unit ?? ''))]
+  if (unitKeys.length !== 1) return { qty: null, unit: null }
+  const unit = entries[0]?.unit ?? null
+  const qtys = entries.map((e) => e.qty).filter((q): q is number => q != null)
+  if (qtys.length === 0) return { qty: null, unit }
+  const total = qtys.reduce((a, b) => a + b, 0)
+  return { qty: isCounted(unit) ? Math.max(1, Math.ceil(total - 1e-9)) : total, unit }
 }
 
 function sortRows(lines: ListItem[]): ListItem[] {
@@ -151,6 +181,9 @@ function ListBody({ weekStart, meId, data }: { weekStart: string; meId: string; 
   const [buildError, setBuildError] = useState('')
   const [weeklyCheck, setWeeklyCheck] = useState(false)
   const [pendingCount, setPendingCount] = useState(0)
+  // Session only, per the prompt -- not saved anywhere, so it's back to "Whole week" on a
+  // fresh load. null means "Whole week".
+  const [selectedDay, setSelectedDay] = useState<string | null>(null)
   const online = useOnline()
   // The in-memory source of truth for the queue: checking several lines in quick succession
   // fires several handleCheck calls before any of them finish awaiting idb, so reading the
@@ -269,7 +302,27 @@ function ListBody({ weekStart, meId, data }: { weekStart: string; meId: string; 
     }
   }
 
-  const groups: StoreGroupData[] = groupByStore(lines, data.items, data.stores).map(({ store, lines: storeLines }) => ({
+  // One chip per day a recipe line is actually needed for, in date order; today's own chip
+  // (if it's in this week at all) jumps to the front so it's visible without scrolling, even
+  // on a narrow phone that only shows a few chips at once.
+  const dayDates = [...new Set(lines.filter((l) => l.source === 'recipe' && l.needed_on).map((l) => l.needed_on as string))].sort()
+  const today = todayKey()
+  const orderedDays = dayDates.includes(today) ? [today, ...dayDates.filter((d) => d !== today)] : dayDates
+
+  // "Whole week" (selectedDay null) shows every line as-is. Picking a day keeps staples,
+  // extras and low-stock lines (they have no night of their own) and narrows every recipe
+  // line to what's needed on or before that day, re-summed from its own by_date.
+  const visibleLines =
+    selectedDay === null
+      ? lines
+      : lines.flatMap((l) => {
+          if (l.source !== 'recipe' || !l.needed_on) return [l]
+          if (l.needed_on > selectedDay) return []
+          const { qty, unit } = sumThroughDay(l.by_date, selectedDay)
+          return [{ ...l, qty, unit }]
+        })
+
+  const groups: StoreGroupData[] = groupByStore(visibleLines, data.items, data.stores).map(({ store, lines: storeLines }) => ({
     store,
     aisles: groupByAisle(storeLines, data.items, data.categories, store ? (data.aisles.get(store.id) ?? []) : []),
   }))
@@ -289,7 +342,7 @@ function ListBody({ weekStart, meId, data }: { weekStart: string; meId: string; 
     }
   }
 
-  const checkedCount = lines.filter((l) => l.checked_at || l.have_it).length
+  const checkedCount = visibleLines.filter((l) => l.checked_at || l.have_it).length
 
   return (
     <>
@@ -297,9 +350,11 @@ function ListBody({ weekStart, meId, data }: { weekStart: string; meId: string; 
 
       <AddExtra items={data.items} weekStart={weekStart} onAdded={addLine} />
 
+      <DayChips days={orderedDays} selected={selectedDay} onSelect={setSelectedDay} />
+
       <div className="mb-2 flex items-center justify-between">
         <p className="font-display text-[15px] font-bold">
-          {checkedCount} of {lines.length} in the cart
+          {checkedCount} of {visibleLines.length} in the cart
         </p>
         <Button variant="pill" disabled={busyBuild} onClick={handleBuildClick}>
           {busyBuild ? 'Building…' : 'Build list'}
@@ -308,7 +363,7 @@ function ListBody({ weekStart, meId, data }: { weekStart: string; meId: string; 
       <div className="mb-4 h-2.5 overflow-hidden rounded-full bg-line">
         <div
           className="h-full rounded-full bg-basil"
-          style={{ width: lines.length ? `${(100 * checkedCount) / lines.length}%` : '0%' }}
+          style={{ width: visibleLines.length ? `${(100 * checkedCount) / visibleLines.length}%` : '0%' }}
         />
       </div>
       {buildError && (
@@ -341,6 +396,40 @@ function ListBody({ weekStart, meId, data }: { weekStart: string; meId: string; 
         />
       ))}
     </>
+  )
+}
+
+// "Whole week" plus one chip per day that has a recipe line, so the family can shop for the
+// next few dinners instead of buying for the whole week at once. Nothing to show when no
+// recipe line has a date yet (no build this week, or everything's a staple/extra).
+function DayChips({
+  days,
+  selected,
+  onSelect,
+}: {
+  days: string[]
+  selected: string | null
+  onSelect: (day: string | null) => void
+}) {
+  if (days.length === 0) return null
+  const chip = (active: boolean) =>
+    `min-h-11 shrink-0 rounded-full px-4 text-sm font-semibold ${
+      active ? 'bg-ink text-white' : 'border border-line bg-card text-ink'
+    }`
+  return (
+    <div role="group" aria-label="Show what's needed through" className="mb-3 flex gap-2 overflow-x-auto">
+      <button type="button" aria-pressed={selected === null} onClick={() => onSelect(null)} className={chip(selected === null)}>
+        Whole week
+      </button>
+      {days.map((day) => {
+        const { day: name, num } = dayAndDate(day)
+        return (
+          <button key={day} type="button" aria-pressed={selected === day} onClick={() => onSelect(day)} className={chip(selected === day)}>
+            {name} {num}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
@@ -571,6 +660,7 @@ function ListRow({
   const checker = members.find((m) => m.id === line.checked_by)
   const adder = members.find((m) => m.id === line.added_by)
   const from = line.from_recipe_ids.map((id) => recipes.find((r) => r.id === id)?.title).filter((t): t is string => Boolean(t))
+  const dayTag = line.source === 'recipe' ? dayTagText(line.by_date) : null
   const amount = line.qty != null ? formatQty(line.qty) : null
   const unit = line.unit && line.qty != null ? pluralUnit(line.unit, line.qty) : line.unit
   const checkMarkColor = categoryTextColor(aisleColor) === 'text-white' ? '#ffffff' : '#18211C'
@@ -615,6 +705,7 @@ function ListRow({
             {unit ? ` ${unit}` : ''}
           </span>
         )}
+        {dayTag && <span className="rounded-md px-1.5 text-[11px] font-semibold text-ink-2">for {dayTag}</span>}
         {line.source !== 'recipe' && (
           <button
             type="button"

@@ -61,6 +61,21 @@ const VIEWPORTS = [
   { width: 360, height: 640 },
 ]
 
+// Same date-key rules as src/lib/week.ts, kept separate since this script runs against the
+// built app, not the source -- thisWeekday(2) is this week's real Tuesday, so the List
+// fixtures below line up with the Taco Tuesday set meal the This Week steps already use.
+function toDateKey(date) {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+function thisWeekday(weekday) {
+  const date = new Date()
+  date.setDate(date.getDate() - date.getDay() + weekday)
+  return toDateKey(date)
+}
+
 const RECIPE = {
   id: 'recipe-1',
   household_id: 'house-1',
@@ -93,11 +108,13 @@ async function mockSupabase(page, { pinSucceeds }) {
   ]
   let ratings = []
   // already looks like a built list, so 05-list has something worth reviewing: two lines
-  // from Weeknight Tacos (ids 43 and 70 in items.json) plus Milk, a real seed staple.
+  // from Weeknight Tacos (ids 43 and 70 in items.json), needed for this week's Taco Tuesday,
+  // plus Milk, a real seed staple with no night of its own.
+  const tacoTuesday = thisWeekday(2)
   let listItems = [
-    { id: 'li-1', item_id: '43', text: 'Ground beef', qty: 2, unit: 'lb', store_id: null, source: 'recipe', from_recipe_ids: ['recipe-1'], have_it: false, added_by: 'member-sam', checked_by: null, checked_at: null },
-    { id: 'li-2', item_id: '70', text: 'Flour tortillas', qty: 16, unit: null, store_id: null, source: 'recipe', from_recipe_ids: ['recipe-1'], have_it: false, added_by: 'member-sam', checked_by: null, checked_at: null },
-    { id: 'li-3', item_id: '52', text: 'Milk', qty: null, unit: 'gallon', store_id: null, source: 'staple', from_recipe_ids: [], have_it: false, added_by: null, checked_by: null, checked_at: null },
+    { id: 'li-1', item_id: '43', text: 'Ground beef', qty: 2, unit: 'lb', store_id: null, source: 'recipe', from_recipe_ids: ['recipe-1'], have_it: false, added_by: 'member-sam', checked_by: null, checked_at: null, needed_on: tacoTuesday, by_date: [{ date: tacoTuesday, qty: 2, unit: 'lb' }] },
+    { id: 'li-2', item_id: '70', text: 'Flour tortillas', qty: 16, unit: null, store_id: null, source: 'recipe', from_recipe_ids: ['recipe-1'], have_it: false, added_by: 'member-sam', checked_by: null, checked_at: null, needed_on: tacoTuesday, by_date: [{ date: tacoTuesday, qty: 16, unit: null }] },
+    { id: 'li-3', item_id: '52', text: 'Milk', qty: null, unit: 'gallon', store_id: null, source: 'staple', from_recipe_ids: [], have_it: false, added_by: null, checked_by: null, checked_at: null, needed_on: null, by_date: [] },
   ]
   // nothing tracked yet, so Pantry opens showing every staple as Have (no row) until a chip is tapped
   let pantryRows = []
@@ -349,6 +366,8 @@ async function mockSupabase(page, { pinSucceeds }) {
     if (pathname.endsWith('/rpc/rebuild_recipe_list')) {
       const { p_lines: lines } = route.request().postDataJSON()
       listItems = listItems.filter((l) => l.source !== 'recipe')
+      // mirrors rebuild_recipe_list() in the migration: needed_on is the earliest date in
+      // by_date, not something the client sends.
       const built = lines.map((line, i) => ({
         id: 'li-built-' + (i + 1),
         store_id: null,
@@ -357,6 +376,7 @@ async function mockSupabase(page, { pinSucceeds }) {
         checked_by: null,
         checked_at: null,
         ...line,
+        needed_on: line.by_date?.length ? [...line.by_date].map((d) => d.date).sort()[0] : null,
         source: 'recipe',
       }))
       listItems.push(...built)
@@ -648,6 +668,16 @@ async function shootSignedInScreens(browser, base, viewport) {
   await shoot(page, '05c-list-weekly-check', viewport)
   await page.getByRole('button', { name: 'Looks good, build it' }).click()
   await page.getByText('Still have these?').waitFor({ state: 'hidden' })
+
+  // list-by-date: Taco Tuesday is this week's only still-to-cook recipe night (Sunday's
+  // already cooked, and Suggest a week left Wed-Sat blank), so there's one day chip besides
+  // Whole week -- picking it narrows the rebuilt recipe lines down to just that night.
+  const tuesday = new Date()
+  tuesday.setDate(tuesday.getDate() - tuesday.getDay() + 2)
+  await page.getByRole('button', { name: `Tue ${tuesday.getDate()}` }).click()
+  await page.getByText(/for Tue/).first().waitFor()
+  await shoot(page, '05d-list-byday', viewport)
+  await page.getByRole('button', { name: 'Whole week' }).click()
 
   await page.getByRole('link', { name: 'Recipes' }).click()
   await page.getByRole('heading', { name: 'Recipes' }).waitFor()

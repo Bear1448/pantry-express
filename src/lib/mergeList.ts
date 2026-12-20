@@ -8,6 +8,16 @@ export interface IngredientLine {
   qty: number | null
   unit: string | null
   recipe_id: string
+  // the plan night this line is for, so the list can say what's needed through which day
+  date: string
+}
+
+// One night's own amount within a MergedLine, in date order. Same unit rules as the line
+// itself: null/null when that night's own lines don't agree on a unit.
+export interface DateAmount {
+  date: string
+  qty: number | null
+  unit: string | null
 }
 
 // One line ready to write to list_items (rebuild_recipe_list in the migration does the
@@ -23,6 +33,7 @@ export interface MergedLine {
   qty: number | null
   unit: string | null
   from_recipe_ids: string[]
+  by_date: DateAmount[]
 }
 
 // No unit on a group's lines (or "", never happens) is its own group, same as any other
@@ -37,6 +48,19 @@ function sumGroup(lines: IngredientLine[], unit: string | null): number | null {
   if (qtys.length === 0) return null
   const total = qtys.reduce((a, b) => a + b, 0)
   return isCounted(unit) ? Math.max(1, Math.ceil(total - 1e-9)) : total
+}
+
+// One by_date entry per distinct date among this item's lines, in date order -- a counted
+// unit rounds up separately for each date, not by summing the already-rounded week total.
+function byDate(itemLines: IngredientLine[]): DateAmount[] {
+  const dates = [...new Set(itemLines.map((l) => l.date))].sort()
+  return dates.map((date) => {
+    const dateLines = itemLines.filter((l) => l.date === date)
+    const unitKeys = [...new Set(dateLines.map((l) => l.unit ?? NO_UNIT))]
+    if (unitKeys.length !== 1) return { date, qty: null, unit: null }
+    const unit = unitKeys[0] === NO_UNIT ? null : unitKeys[0]
+    return { date, qty: sumGroup(dateLines, unit), unit }
+  })
 }
 
 // Adds same-item, same-unit lines together (2 onion + 1 onion = 3 onion); an item whose
@@ -67,8 +91,8 @@ export function mergeList(lines: IngredientLine[]): MergedLine[] {
 
   return order.map((entry) => {
     if (entry.kind === 'unmatched') {
-      const { item_id, name, qty, unit, recipe_id } = entry.line
-      return { item_id, text: name, qty, unit, from_recipe_ids: [recipe_id] }
+      const { item_id, name, qty, unit, recipe_id, date } = entry.line
+      return { item_id, text: name, qty, unit, from_recipe_ids: [recipe_id], by_date: [{ date, qty, unit }] }
     }
 
     const { item_id, lines: itemLines } = entry
@@ -78,7 +102,7 @@ export function mergeList(lines: IngredientLine[]): MergedLine[] {
 
     if (unitKeys.length === 1) {
       const unit = unitKeys[0] === NO_UNIT ? null : unitKeys[0]
-      return { item_id, text: name, qty: sumGroup(itemLines, unit), unit, from_recipe_ids }
+      return { item_id, text: name, qty: sumGroup(itemLines, unit), unit, from_recipe_ids, by_date: byDate(itemLines) }
     }
 
     const parts = unitKeys.map((key) => {
@@ -88,6 +112,13 @@ export function mergeList(lines: IngredientLine[]): MergedLine[] {
       const amount = sum == null ? '' : formatQty(sum)
       return unit ? `${amount} ${unit}`.trim() : amount
     })
-    return { item_id, text: `${name}: ${parts.join(' + ')}`, qty: null, unit: null, from_recipe_ids }
+    return {
+      item_id,
+      text: `${name}: ${parts.join(' + ')}`,
+      qty: null,
+      unit: null,
+      from_recipe_ids,
+      by_date: byDate(itemLines),
+    }
   })
 }
