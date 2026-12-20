@@ -873,6 +873,33 @@ async function shootSignedInScreens(browser, base, viewport) {
   await page.getByText('2 cups', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'More servings' }).click()
   await page.getByText('2 1/4 cups', { exact: true }).waitFor()
+
+  // A failed automatic import never dead-ends: the error card offers "Ask Claude to read it"
+  // and "Paste recipe text", and the pasted-answer flow goes through the same Review screen.
+  await page.locator('nav').getByRole('link', { name: 'Recipes' }).click()
+  await page.getByRole('link', { name: 'Import link' }).click()
+  await page.route('**/api/import-recipe', (route) => route.fulfill({
+    status: 422, json: { error: 'That site blocked us. Try pasting the recipe text.' },
+  }), { times: 1 })
+  await page.getByLabel('Recipe link').fill('https://example.test/blocked')
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  await page.getByText('That site blocked us. Try pasting the recipe text.').waitFor()
+  await shoot(page, '21a-import-error', viewport)
+
+  await page.getByRole('button', { name: 'Ask Claude to read it' }).click()
+  await page.getByRole('heading', { name: 'Ask Claude to read it' }).waitFor()
+  await shoot(page, '21b-import-ask-claude', viewport)
+
+  const askAnswer = JSON.stringify({
+    title: 'Blocked Site Soup', servings: 4, ingredients: ['4 tomatoes', '1 cup stock'],
+    steps: ['Simmer', 'Blend'], totalMinutes: 20, imageUrl: null,
+  })
+  await page.getByLabel("Paste Claude's answer here").fill(askAnswer)
+  await page.getByRole('button', { name: 'Check answer' }).click()
+  await page.getByRole('heading', { name: 'Review recipe' }).waitFor()
+  await page.getByText('4 tomatoes', { exact: true }).waitFor()
+  await shoot(page, '21c-import-ask-claude-reviewed', viewport)
+
   await page.locator('nav').getByRole('link', { name: 'Recipes' }).click()
   await page.getByRole('link', { name: 'Import link' }).click()
   await page.getByRole('button', { name: 'Paste text instead' }).click()

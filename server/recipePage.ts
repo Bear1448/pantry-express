@@ -2,6 +2,7 @@ import { lookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import { get as httpGet, type IncomingMessage } from 'node:http'
 import { get as httpsGet } from 'node:https'
+import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 
 const blocked = new BlockList()
 for (const range of [
@@ -47,16 +48,26 @@ function statusMessage(status: number, host: string): string {
 }
 
 // A plain Node request has no User-Agent, and most recipe sites 403 that -- look like a
-// normal desktop Chrome instead.
+// normal desktop Chrome instead, with the same header set Chrome itself sends on a page
+// load (a bare User-Agent swap isn't enough; "identity" encoding and a missing sec-ch-ua
+// set are themselves bot signals some sites check for).
 const BROWSER_HEADERS = {
-  Accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
-  'Accept-Language': 'en-US,en;q=0.9',
-  'Accept-Encoding': 'identity',
   'User-Agent':
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+  'Accept-Language': 'en-US,en;q=0.9',
+  'Accept-Encoding': 'gzip, deflate, br',
+  'Upgrade-Insecure-Requests': '1',
+  'Sec-Fetch-Dest': 'document',
+  'Sec-Fetch-Mode': 'navigate',
+  'Sec-Fetch-Site': 'none',
+  'Sec-Fetch-User': '?1',
+  'sec-ch-ua': '"Chromium";v="131", "Not_A Brand";v="24", "Google Chrome";v="131"',
+  'sec-ch-ua-mobile': '?0',
+  'sec-ch-ua-platform': '"Windows"',
 }
 
-export function connect(url: URL, address: string, signal: AbortSignal) {
+export function connect(url: URL, address: string, signal: AbortSignal, cookie?: string) {
   const get = url.protocol === 'https:' ? httpsGet : httpGet
   return new Promise<IncomingMessage>((resolve, reject) => {
     // Keep Host and TLS verification on the original name, but never resolve it again.
@@ -66,21 +77,44 @@ export function connect(url: URL, address: string, signal: AbortSignal) {
       family: isIP(address),
       // An explicit family makes Node request just one address.
       lookup: (_, __, done) => done(null, address, isIP(address)),
-      headers: BROWSER_HEADERS,
+      headers: cookie ? { ...BROWSER_HEADERS, Cookie: cookie } : BROWSER_HEADERS,
     }, resolve).on('error', reject)
   })
 }
 
-export async function recipePage(input: string, resolve = resolveHost, request = connect) {
-  const signal = AbortSignal.timeout(10_000)
+function decompressor(encoding: string | undefined) {
+  switch ((encoding ?? '').trim().toLowerCase()) {
+    case 'gzip':
+      return createGunzip()
+    case 'deflate':
+      return createInflate()
+    case 'br':
+      return createBrotliDecompress()
+    default:
+      return null
+  }
+}
+
+export async function recipePage(input: string, resolve = resolveHost, request = connect, timeoutMs = 12_000) {
+  const signal = AbortSignal.timeout(timeoutMs)
+  // AbortSignal.timeout's own timer keeps running even once fetchPage() already settled (there's
+  // no way to cancel it short of an AbortController), so a fast request still gets a late "abort"
+  // event -- on a long-lived process (this is what made it show up: scripts/try-import.mjs runs
+  // many requests in one process) that would otherwise log a false "timed out" for a request that
+  // actually already finished, and reject an abandoned promise nobody is still awaiting.
+  let settled = false
   const timeout = new Promise<never>((_, reject) => {
     signal.addEventListener('abort', () => {
+      if (settled) return
       console.error(`recipePage: timed out fetching ${input}`)
       reject(new PageError('That site took too long. Try pasting the recipe text.'))
     })
   })
   async function fetchPage() {
     let url = URL.parse(input)
+    // Some sites set a cookie on the first hop, then redirect and check for it -- keyed by
+    // exact hostname, not by registrable domain, so a cookie never follows to a different site.
+    const cookieJar = new Map<string, string[]>()
     for (let hop = 0; hop <= 3; hop++) {
       if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password)
         throw new PageError(unsafe)
@@ -98,9 +132,16 @@ export async function recipePage(input: string, resolve = resolveHost, request =
         throw new PageError(unsafe)
       }
       signal.throwIfAborted()
-      const response = await request(url, addresses[0], signal)
+      const cookie = cookieJar.get(host)?.join('; ')
+      const response = await request(url, addresses[0], signal, cookie)
       try {
         const status = response.statusCode ?? 0
+        const setCookie = response.headers['set-cookie']
+        if (setCookie?.length) {
+          const jar = cookieJar.get(host) ?? []
+          for (const line of setCookie) jar.push(line.split(';')[0])
+          cookieJar.set(host, jar)
+        }
         if ([301, 302, 303, 307, 308].includes(status) && response.headers.location) {
           url = URL.parse(response.headers.location, url.href)
           continue
@@ -110,15 +151,23 @@ export async function recipePage(input: string, resolve = resolveHost, request =
           console.error(`recipePage: ${host} reported a too-large content-length`)
           throw new PageError(tooBig)
         }
+        const decompress = decompressor(response.headers['content-encoding'])
+        const source: AsyncIterable<Buffer> = decompress ? response.pipe(decompress) : response
         const chunks: Buffer[] = []
         let size = 0
-        for await (const chunk of response) {
-          size += chunk.length
-          if (size > limit) {
-            console.error(`recipePage: ${host} streamed past the size limit`)
-            throw new PageError(tooBig)
+        try {
+          for await (const chunk of source) {
+            size += chunk.length
+            if (size > limit) {
+              console.error(`recipePage: ${host} streamed past the size limit`)
+              throw new PageError(tooBig)
+            }
+            chunks.push(chunk)
           }
-          chunks.push(chunk)
+        } catch (error) {
+          if (error instanceof PageError) throw error
+          console.error(`recipePage: couldn't decompress the response from ${host}:`, error instanceof Error ? error.message : error)
+          throw new PageError("Couldn't read that page. Try pasting the recipe text.")
         }
         return Buffer.concat(chunks).toString()
       } finally {
@@ -128,5 +177,9 @@ export async function recipePage(input: string, resolve = resolveHost, request =
     console.error(`recipePage: too many redirects starting from ${input}, last at ${url?.href}`)
     throw new PageError('Too many redirects. Try pasting the recipe text.')
   }
-  return Promise.race([fetchPage(), timeout])
+  try {
+    return await Promise.race([fetchPage(), timeout])
+  } finally {
+    settled = true
+  }
 }

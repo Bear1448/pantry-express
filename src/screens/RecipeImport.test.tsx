@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { expect, it, vi } from 'vitest'
 import { RecipeImport } from './RecipeImport'
+import { importRecipe } from '../lib/data/importRecipe'
 
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
 vi.mock('../lib/me', () => ({
@@ -11,6 +12,7 @@ vi.mock('../lib/me', () => ({
 }))
 vi.mock('../lib/data/items', () => ({ loadItems: vi.fn().mockResolvedValue([]) }))
 vi.mock('../lib/data/stores', () => ({ loadStores: vi.fn().mockResolvedValue({ stores: [], categories: [] }) }))
+vi.mock('../lib/data/importRecipe', () => ({ importRecipe: vi.fn() }))
 
 function wrapper({ children }: { children: React.ReactNode }) {
   return (
@@ -34,4 +36,44 @@ it('shows exactly one set of ingredients and steps after pasting a typical recip
   expect((screen.getByLabelText('Step 1') as HTMLTextAreaElement).value).toBe('Simmer')
   expect((screen.getByLabelText('Step 2') as HTMLTextAreaElement).value).toBe('Blend')
   expect(screen.queryByLabelText('Step 3')).not.toBeInTheDocument()
+})
+
+it('offers a one-tap way through when a link import fails, and never dead-ends', async () => {
+  vi.mocked(importRecipe).mockResolvedValue({ error: 'That site blocked us. Try pasting the recipe text.' })
+  const user = userEvent.setup()
+  render(<RecipeImport />, { wrapper })
+  await user.type(screen.getByLabelText('Recipe link'), 'https://example.test/soup')
+  await user.click(screen.getByRole('button', { name: 'Import' }))
+
+  expect(await screen.findByText('That site blocked us. Try pasting the recipe text.')).toBeInTheDocument()
+  const askButton = screen.getByRole('button', { name: 'Ask Claude to read it' })
+  const pasteButton = screen.getByRole('button', { name: 'Paste recipe text' })
+
+  await user.click(askButton)
+  expect(screen.getByRole('heading', { name: 'Ask Claude to read it' })).toBeInTheDocument()
+  expect((screen.getByLabelText('Prompt to paste into Claude') as HTMLTextAreaElement).value).toContain(
+    'https://example.test/soup',
+  )
+
+  const answer = JSON.stringify({
+    title: 'Tomato Soup', servings: 4, ingredients: ['4 tomatoes'], steps: ['Simmer'],
+    totalMinutes: 20, imageUrl: null,
+  })
+  await user.click(screen.getByLabelText("Paste Claude's answer here"))
+  await user.paste(answer)
+  await user.click(screen.getByRole('button', { name: 'Check answer' }))
+
+  expect(await screen.findByRole('heading', { name: 'Review recipe' })).toBeInTheDocument()
+  expect(pasteButton).toBeDefined()
+})
+
+it('lets "Paste recipe text" from the error card switch straight to the paste form', async () => {
+  vi.mocked(importRecipe).mockResolvedValue({ error: 'Try pasting the recipe text.' })
+  const user = userEvent.setup()
+  render(<RecipeImport />, { wrapper })
+  await user.type(screen.getByLabelText('Recipe link'), 'https://example.test/soup')
+  await user.click(screen.getByRole('button', { name: 'Import' }))
+
+  await user.click(await screen.findByRole('button', { name: 'Paste recipe text' }))
+  expect(screen.getByLabelText('Recipe text')).toBeInTheDocument()
 })

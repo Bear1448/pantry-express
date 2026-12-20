@@ -19,6 +19,102 @@ review, step 09 (this step's) review, then the actual launch (`docs/RUNBOOK.md` 
 | 08 | Free helpers: suggestions and copy-paste AI | Built, pending review, migration applied |
 | 09 | Launch and two-week trial | Built locally, pending review, deploy and the trial itself |
 
+## Production fix: recipe link import, take two
+
+Link import still failed on almost every real site even with last time's fallback: Vercel's
+datacenter IPs get blocked by header fingerprinting as well as by IP reputation, Jina's reader
+can't reach everything either, and a lot of pages have no JSON-LD at all. This pass adds three
+more layers, in order, each only tried once the one before it finds nothing -- direct JSON-LD,
+direct HTML (microdata or a recipe-card plugin), Jina JSON-LD, Jina text -- plus a last resort
+that always works: pasting the page into the Claude app by hand.
+
+- `server/recipePage.ts`: sends Chrome's full header set (`Accept-Encoding: gzip, deflate, br`,
+  `Upgrade-Insecure-Requests`, the `Sec-Fetch-*` and `sec-ch-ua*` headers -- `identity` encoding
+  and a bare User-Agent are themselves bot signals some sites check for), decompresses
+  gzip/deflate/br with `node:zlib` while still enforcing the 2MB limit on the *decompressed*
+  size, and carries `Set-Cookie` across a redirect to the same hostname (some sites set a cookie,
+  then redirect). The direct-fetch timeout is now a parameter (`recipePage(url, resolve, request,
+  timeoutMs)`, default 12s, was a hardcoded 10s) so the layering below can budget it. Also fixed,
+  while building the diagnostic tool below exposed it: `AbortSignal.timeout`'s own timer kept
+  running after a fast request had already settled, so a quick 403 could still log a false "timed
+  out" error and reject an abandoned promise once its 12 seconds were up -- harmless on Vercel's
+  one-process-per-request model, but confusing (and, on a reused warm lambda, actually possible)
+  in production logs that are supposed to be trustworthy. A `settled` flag guards it now.
+- New `src/lib/recipeHtml.ts` (tests and fixtures alongside it): reads a `schema.org/Recipe`
+  microdata block (skipping a nested, unrelated itemscope -- author, nutrition, rating -- so e.g.
+  an author's own `itemprop="name"` never shadows the recipe's title), and otherwise reads the
+  three big WordPress recipe-card plugins' own markup (WP Recipe Maker, Tasty Recipes, Mediavine
+  Create) when a page has no usable JSON-LD or microdata at all. Both readers only ever look
+  inside the card itself, never the whole page, so an ad or a life story never becomes an
+  ingredient line; a plugin card's own title class wins, else the page's first `<h1>`, else its
+  `<title>` tag (split off a " | Site Name" suffix) -- a one-line title is no risk the rest of the
+  card is, so it's the one piece allowed to come from outside it.
+- `server/jinaReader.ts`: the existing `jinaReaderPage()` (asks for html) now also gets its result
+  run through the JSON-LD *and* microdata/plugin readers, not JSON-LD alone, whatever its
+  content-type says. New `jinaReaderCardText()` is the last-resort plain-text request: markdown,
+  scoped with `X-Target-Selector` to the recipe-card container classes (plus a bare
+  `[itemtype*="schema.org/Recipe"]`) so Jina's own conversion already excludes the ads and the
+  story, rather than asking it for the whole page and hoping `splitRecipeText` sorts it out. An
+  empty result (the selector matched nothing) is "not found", not an error, and never falls back
+  to parsing the whole page.
+- New `server/importLayers.ts`: `importRecipeLayered(url)` is the one place the four layers run,
+  in order, each wrapped so a failure just moves to the next; it returns which layer (if any)
+  found something, the parsed recipe, and the real error from every layer that failed. Both
+  `api/import-recipe.ts` and `scripts/try-import.mjs` call this same function, so the diagnostic
+  tool reports exactly what production does, never a reimplementation that could drift from it.
+  The two Jina layers share one 30-second `AbortSignal`, and the direct fetch gets 12 -- comfortably
+  inside the new 60-second Vercel limit (`vercel.json`, was 20; the Hobby plan allows it).
+- New `prompts/ai/read-recipe-link.md` (and a `{{url}}` placeholder plus an import-draft-shape
+  section in `prompts/ai/README.md`): the same copy-paste pattern as the Ask screen's helpers, but
+  answering in the plain `importDraft` shape (title/servings/ingredients/steps/totalMinutes/
+  imageUrl/sourceUrl) instead of the richer recipe shape (no difficulty, tags or notes -- none of
+  those come from a page). New `src/lib/ai/readRecipeLink.ts` builds the prompt and checks the
+  pasted answer, reusing `copyPaste.ts`'s `extractJson()` rather than a second JSON-from-messy-text
+  parser. Kept outside the Ask screen's own `AiProvider`/`AiJobId` machinery on purpose -- that
+  interface's shape is the richer recipe draft, and forcing this one through it would mean either
+  faking fields that never come from a page or widening every other job's type for one case.
+- `src/screens/RecipeImport.tsx`: a failed link import now shows two buttons under the error,
+  "Ask Claude to read it" and "Paste recipe text", so nothing ever dead-ends. Ask Claude opens an
+  inline panel (one copy-the-prompt-paste-the-answer line of instructions, the same
+  Copy prompt/Open Claude/paste-the-answer pattern as Ask) and lands on the normal Review screen
+  with the real link kept as the source, whatever the pasted answer's own `sourceUrl` says.
+- New `scripts/try-import.mjs` (no database, no secret key): for one or more URLs, prints which
+  layer found the recipe, the title and ingredient/step counts, and the real error from every
+  layer that failed, straight from `importRecipeLayered()`. New `docs/import-test-urls.md` is ten
+  real sites (five publishers, three WordPress plugin blogs, BBC Good Food, Delish) to run it
+  against; sites change their anti-bot rules often, so a newly-failing row there is information,
+  not necessarily a regression -- swap the link for a current one on the same site.
+- Before/after, on `docs/import-test-urls.md` (ten real sites, net live, December 2026 -- an
+  individual result can change as sites update their blocking): **before**, 6 of 10 came back
+  `none` outright (Allrecipes, Food Network, NYT Cooking, Serious Eats, Budget Bytes, The Recipe
+  Critic all 403 the direct fetch, and Jina 451s the two it tries); 4 already had working JSON-LD
+  (Natasha's Kitchen, Pinch of Yum, BBC Good Food, Delish). **After**: Food Network's 403 is gone
+  (the fuller Chrome header set was enough on its own), so 5 of 10 now succeed on `direct
+  json-ld`. The other 5 are still blocked outright, at the network level, before any HTML ever
+  comes back -- no header set fixes an IP-reputation block from a shared datacenter address, which
+  is exactly why the Jina fallback and "Ask Claude to read it" exist. (The new direct-HTML,
+  Jina-text and microdata/plugin-card layers aren't exercised by this particular ten-site run, since
+  every site that fails here fails before any HTML is available to read either way; they're
+  covered on their own by `src/lib/recipeHtml.test.ts`, `server/jinaReader.test.ts` and
+  `server/import.test.ts`'s controlled fixtures.)
+- Tests: `server/recipePage.test.ts` (the fuller header set, gzip/deflate/br decompression and its
+  size limit, cookie carrying across a same-host redirect, the new timeout parameter, the dangling-
+  timer fix), `server/jinaReader.test.ts` (`jinaReaderCardText`'s selector header, trimming, and
+  empty-selector-is-null), `src/lib/recipeHtml.test.ts` (microdata with a nested author entity to
+  skip, all three plugins, a blank ingredient line dropped, HTML preferred over a plugin card when
+  both are present), `src/lib/ai/readRecipeLink.test.ts`, `src/screens/RecipeImport.test.tsx` (the
+  new buttons, the full ask-Claude round trip, "Paste recipe text" from the error card).
+  `server/import.test.ts` needed no changes -- it mocks `recipePage` itself, so the new layers
+  underneath it are exercised exactly as before.
+- `npm run shots` (both phone sizes): a new three-shot sequence (`21a`-`21c`) covers a blocked
+  import's error card, the Ask Claude panel, and landing on Review recipe from a pasted answer.
+- Found, not fixed here: `src/screens/ThisWeek.test.tsx`'s "fills a cook's and a helper's tonight
+  cards and reorders a shared cook" test fails on its own, unrelated to anything in this step
+  (confirmed by running it alone, untouched). Worth a look before the next step that touches
+  `ThisWeek.tsx` or its data layer.
+- No new migration, no live changes. Not deployed by this fix -- the next push to `main` carries
+  it live (`docs/DEPLOY.md`).
+
 ## Recipe editing and delete
 
 Recipe detail now has one Edit button and, for cooks and admins, a Delete button right under the

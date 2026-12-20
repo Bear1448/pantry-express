@@ -18,6 +18,7 @@ answer back. The app pulls the JSON out of the answer and checks it with the zod
 | `{{use_up}}` | what the person typed for "use up" |
 | `{{request}}` | what the person typed for a new recipe idea ("something with salmon") |
 | `{{pasted_text}}` | recipe text pasted for cleanup |
+| `{{url}}` | the recipe link, when automatic import can't read it |
 
 ## Recipe shape
 
@@ -42,5 +43,23 @@ answer back. The app pulls the JSON out of the answer and checks it with the zod
   "nights": [
     { "date": "2026-12-20", "idea": "Beef stew", "recipe": { "...": "a recipe in the shape above" } }
   ]
+}
+```
+
+## Import-draft shape
+
+`read-recipe-link.md` is the last-resort fallback when Recipes → Import link can't read a page on
+its own. It answers with the same shape the importer itself builds (`src/lib/importDraft.ts`), not
+the recipe shape above -- no `difficulty`, `tags` or `notes`, since those never come from the page:
+
+```json
+{
+  "title": "Sheet-pan chicken fajitas",
+  "servings": 8,
+  "ingredients": ["3 lb chicken thighs", "3 bell peppers, sliced"],
+  "steps": ["Heat the oven to 425F.", "Roast 25 minutes."],
+  "totalMinutes": 40,
+  "imageUrl": "https://example.com/fajitas.jpg",
+  "sourceUrl": "https://example.com/fajitas"
 }
 ```

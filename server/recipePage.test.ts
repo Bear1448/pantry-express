@@ -55,16 +55,26 @@ it('stops before a fourth redirect', async () => {
   expect(request).toHaveBeenCalledTimes(4)
 })
 
-it('includes slow DNS in the ten second deadline', async () => {
+it('includes slow DNS in the twelve second deadline', async () => {
   const controller = new AbortController()
   const timer = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
   try {
     const request = vi.fn(async () => page())
     const pending = recipePage('https://example.test', () => new Promise(() => {}), request)
-    expect(timer).toHaveBeenCalledWith(10_000)
+    expect(timer).toHaveBeenCalledWith(12_000)
     controller.abort()
     await expect(pending).rejects.toThrow('too long')
     expect(request).not.toHaveBeenCalled()
+  } finally {
+    timer.mockRestore()
+  }
+})
+
+it('accepts a different timeout, for callers on their own budget', async () => {
+  const timer = vi.spyOn(AbortSignal, 'timeout')
+  try {
+    await recipePage('https://example.test', publicHost, async () => page(), 5_000)
+    expect(timer).toHaveBeenCalledWith(5_000)
   } finally {
     timer.mockRestore()
   }
@@ -89,7 +99,7 @@ it('counts streamed bytes even without Content-Length', async () => {
   expect(response.destroyed).toBe(true)
 })
 
-it('sends browser-looking headers so sites stop blocking a plain Node request', async () => {
+it('sends a full Chrome-like header set so sites stop blocking a plain Node request', async () => {
   let received: IncomingHttpHeaders | undefined
   const server = createServer((req, res) => {
     received = req.headers
@@ -102,9 +112,67 @@ it('sends browser-looking headers so sites stop blocking a plain Node request', 
     response.destroy()
     expect(received?.['user-agent']).toContain('Chrome')
     expect(received?.['accept-language']).toBe('en-US,en;q=0.9')
-    expect(received?.accept).toBe('text/html,application/xhtml+xml,*/*;q=0.8')
-    expect(received?.['accept-encoding']).toBe('identity')
+    expect(received?.accept).toContain('text/html')
+    // "identity" is itself a bot signal -- a real browser offers to decompress
+    expect(received?.['accept-encoding']).toBe('gzip, deflate, br')
+    expect(received?.['upgrade-insecure-requests']).toBe('1')
+    expect(received?.['sec-fetch-dest']).toBe('document')
+    expect(received?.['sec-fetch-mode']).toBe('navigate')
+    expect(received?.['sec-ch-ua']).toContain('Chrome')
+    expect(received?.['sec-ch-ua-platform']).toBe('"Windows"')
+    expect(received?.cookie).toBeUndefined()
   } finally {
     server.close()
   }
+})
+
+it('sends a Cookie header with whatever was passed, and omits it otherwise', async () => {
+  let received: IncomingHttpHeaders | undefined
+  const server = createServer((req, res) => {
+    received = req.headers
+    res.end('ok')
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const port = (server.address() as AddressInfo).port
+    const url = new URL(`http://127.0.0.1:${port}/`)
+    const response = await connect(url, '127.0.0.1', AbortSignal.timeout(5000), 'session=abc')
+    response.destroy()
+    expect(received?.cookie).toBe('session=abc')
+  } finally {
+    server.close()
+  }
+})
+
+it('carries a Set-Cookie across a redirect to the same host', async () => {
+  const requests: Array<string | undefined> = []
+  const request = vi.fn(async (_url: URL, _address: string, _signal: AbortSignal, cookie?: string) => {
+    requests.push(cookie)
+    if (requests.length === 1) {
+      return Object.assign(page('/next'), { headers: { location: '/next', 'set-cookie': ['session=abc; Path=/; HttpOnly'] } })
+    }
+    return page()
+  })
+  const result = await recipePage('https://example.test/start', publicHost, request)
+  expect(result).toBe('ok')
+  expect(requests).toEqual([undefined, 'session=abc'])
+})
+
+it('decompresses a gzipped response and still enforces the size limit', async () => {
+  const { gzipSync } = await import('node:zlib')
+  const body = gzipSync(Buffer.from('x'.repeat(100)))
+  const request = vi.fn(async () =>
+    Object.assign(Readable.from([body]), { statusCode: 200, headers: { 'content-encoding': 'gzip' } }) as unknown as IncomingMessage,
+  )
+  const result = await recipePage('https://example.test', publicHost, request)
+  expect(result).toBe('x'.repeat(100))
+})
+
+it('reports a too-large decompressed body even though the compressed bytes are small', async () => {
+  const { gzipSync } = await import('node:zlib')
+  const body = gzipSync(Buffer.alloc(3 * 1024 * 1024, 'x'))
+  const request = vi.fn(async () =>
+    Object.assign(Readable.from([body]), { statusCode: 200, headers: { 'content-encoding': 'gzip' } }) as unknown as IncomingMessage,
+  )
+  await expect(recipePage('https://example.test', publicHost, request)).rejects.toThrow('large')
 })

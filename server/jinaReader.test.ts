@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest'
-import { jinaReaderPage } from './jinaReader'
+import { jinaReaderCardText, jinaReaderPage } from './jinaReader'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -46,4 +46,26 @@ it('throws when the network request itself fails', async () => {
 it('refuses a reply that is too large', async () => {
   vi.stubGlobal('fetch', async () => new Response('x'.repeat(2 * 1024 * 1024 + 1)))
   await expect(jinaReaderPage(url, signal)).rejects.toThrow('large')
+})
+
+it('jinaReaderCardText scopes the request to the recipe-card selectors and trims the body', async () => {
+  const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
+    expect(input).toBe('https://r.jina.ai/' + url)
+    expect(new Headers(init?.headers).get('x-target-selector')).toContain('wprm-recipe-container')
+    return new Response('  Garlic Bread\nIngredients\n1 loaf bread\n\nDirections\nToast it.  \n')
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  const result = await jinaReaderCardText(url, signal)
+  expect(result).toBe('Garlic Bread\nIngredients\n1 loaf bread\n\nDirections\nToast it.')
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+it('jinaReaderCardText returns null, not an empty string, when the selector matches nothing', async () => {
+  vi.stubGlobal('fetch', async () => new Response('   \n  '))
+  expect(await jinaReaderCardText(url, signal)).toBeNull()
+})
+
+it('jinaReaderCardText throws when the reader errors', async () => {
+  vi.stubGlobal('fetch', async () => new Response('nope', { status: 503 }))
+  await expect(jinaReaderCardText(url, signal)).rejects.toThrow()
 })

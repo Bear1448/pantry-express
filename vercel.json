@@ -1,7 +1,7 @@
 {
   "framework": "vite",
   "functions": {
-    "api/import-recipe.ts": { "maxDuration": 20 }
+    "api/import-recipe.ts": { "maxDuration": 60 }
   },
   "crons": [
     { "path": "/api/keep-alive", "schedule": "0 13 * * *" }
