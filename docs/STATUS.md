@@ -19,6 +19,56 @@ review, step 09 (this step's) review, then the actual launch (`docs/RUNBOOK.md` 
 | 08 | Free helpers: suggestions and copy-paste AI | Built, pending review, migration applied |
 | 09 | Launch and two-week trial | Built locally, pending review, deploy and the trial itself |
 
+## List by night
+
+The List tab is no longer a store/aisle list -- the family shops in the Safeway app, so a List
+screen built around aisles never helped. It's now the week's dinners, day by day, with the
+groceries each one needs: a recipe night gets its title as a small heading plus its own ingredient
+lines (the matched item's name, not the raw recipe text); every other kind of night, or nothing
+planned at all, is a single muted line, and an unplanned night links straight to This Week. Staples
+and extras keep their own sections at the bottom (a low-stock section too, for Pantry's "Add Low
+and Out to the list"). One check per line means "covered" -- have it or bought -- and a checked
+line stays right where it was, just dimmed, no reordering and no strikethrough.
+
+- New migration `20261224000000_list_by_night.sql` adds `list_items.plan_date` and `.recipe_id`
+  (a composite FK to `recipes (household_id, id)`, same as `item_id`/`store_id` -- no "on delete
+  set null": that would try to null out `household_id` too on a composite FK, which isn't
+  nullable, and recipes don't get hard-deleted anyway, per AGENTS.md) and drops `needed_on`,
+  `by_date` and `from_recipe_ids` (the previous by-date step's and the old cross-recipe merge's
+  columns), all dead now that a recipe line is one row per night per ingredient instead of merged
+  across the week. The unique index that used to dedupe a recipe line by item now only covers
+  staples and low-stock lines, since the same item can legitimately need its own line on more than
+  one night. `rebuild_recipe_list()` (`create or replace`, not a new function) replaces the week's
+  recipe lines in one shot and carries over `checked_by`/`checked_at`/`have_it` from an old line
+  that matches the new one's `plan_date` + `recipe_id` + `item_id` (or, unmatched, its text), so
+  changing the plan and rebuilding never un-covers what's already covered. **Not applied or run
+  against the live database yet** -- run `supabase/tests/shopping_list_rls_test.sql` again after.
+- `src/lib/data/list.ts`: `ListItem` drops `store_id`, `from_recipe_ids`, `needed_on`, `by_date` and
+  gains `recipe_id`/`plan_date`. `buildRecipeList` builds one line per still-to-cook night per
+  ingredient (no `mergeList` -- see below), scaled as before, and fixes a bug found but not fixed
+  in the previous step: a line now shows the matched item's catalog name, falling back to the raw
+  ingredient text only when there's no match, instead of always showing the raw text.
+- `src/lib/mergeList.ts` is untouched, including its tests -- it's just not called from the List
+  screen's build path anymore. It may still be useful elsewhere later.
+- `src/screens/ShoppingList.tsx`: rewritten around the week's seven nights (`loadWeek`, the same
+  plan data This Week reads) instead of store/aisle groups. Dropped: the store/aisle grouping and
+  its "Anywhere" section, category color bands, the day chips from the previous step, Shop mode
+  (removed rather than reskinned in big text -- clearly the smaller change, and "dinner by dinner"
+  already reads fine without a special at-the-store mode), the separate "Have it already" link, and
+  the adder avatar (kept the checker avatar only, per the prompt). Added: week `<` `>` arrows above
+  the list (same pattern as This Week's), matching "X of Y covered" copy.
+- Tests: `src/lib/data/list.test.ts` adds `buildRecipeList` cases (one line per night per
+  ingredient, matched item name over raw text, a cooked night and a non-recipe night both
+  skipped). `src/screens/ShoppingList.test.tsx` is rewritten for the new layout: grouping by day
+  then recipe, non-recipe nights and an unplanned night's This Week link, a failed load still
+  shows the error card, checking a line dims it in place, Build list keeps what was covered,
+  the weekly staples check, offline queueing and replay, and the week arrows.
+- `npm run shots` (both phone sizes): `05d-list-byday` is replaced by `05d-list-rebuilt`, the new
+  night-by-night layout after a real rebuild (shows the unmatched "1 cup shredded cheese" line
+  too, confirming the raw-text fallback still works); copy and the removed Shop-mode step are
+  updated to match.
+- Not applied or run against the live database. Jake runs the migration and the RLS test himself.
+
 ## Production fix: List screen crash on a failed load
 
 A failed `list_items` query could leave the List screen's own `data` resolving with `undefined`

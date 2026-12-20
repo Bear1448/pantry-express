@@ -1,9 +1,9 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { ShoppingList } from './ShoppingList'
-import { fromDateKey, todayKey, weekDates, weekStartKey } from '../lib/week'
+import { todayKey, weekDates, weekStartKey } from '../lib/week'
 
 vi.mock('../lib/supabase', () => ({
   supabase: {},
@@ -12,10 +12,9 @@ vi.mock('../lib/supabase', () => ({
 const {
   meMock,
   loadItemsMock,
-  loadStoresMock,
-  loadAislesMock,
   loadMembersMock,
   loadRecipesMock,
+  loadWeekMock,
   loadPantryMock,
   setPantryStatusMock,
   loadListPageMock,
@@ -23,7 +22,6 @@ const {
   addExtraMock,
   buildRecipeListMock,
   setCheckedMock,
-  setHaveItMock,
   removeLineMock,
   subscribeToListMock,
   loadWithOfflineCacheMock,
@@ -32,10 +30,9 @@ const {
 } = vi.hoisted(() => ({
   meMock: vi.fn(),
   loadItemsMock: vi.fn(),
-  loadStoresMock: vi.fn(),
-  loadAislesMock: vi.fn(),
   loadMembersMock: vi.fn(),
   loadRecipesMock: vi.fn(),
+  loadWeekMock: vi.fn(),
   loadPantryMock: vi.fn(),
   setPantryStatusMock: vi.fn(),
   loadListPageMock: vi.fn(),
@@ -43,7 +40,6 @@ const {
   addExtraMock: vi.fn(),
   buildRecipeListMock: vi.fn(),
   setCheckedMock: vi.fn(),
-  setHaveItMock: vi.fn(),
   removeLineMock: vi.fn(),
   subscribeToListMock: vi.fn(),
   loadWithOfflineCacheMock: vi.fn(),
@@ -57,15 +53,14 @@ vi.mock('../lib/me', () => ({
 vi.mock('../lib/data/items', () => ({
   loadItems: loadItemsMock,
 }))
-vi.mock('../lib/data/stores', () => ({
-  loadStores: loadStoresMock,
-  loadAisles: loadAislesMock,
-}))
 vi.mock('../lib/data/members', () => ({
   loadMembers: loadMembersMock,
 }))
 vi.mock('../lib/data/recipes', () => ({
   loadRecipes: loadRecipesMock,
+}))
+vi.mock('../lib/data/plan', () => ({
+  loadWeek: loadWeekMock,
 }))
 vi.mock('../lib/data/pantry', () => ({
   loadPantry: loadPantryMock,
@@ -77,7 +72,6 @@ vi.mock('../lib/data/list', () => ({
   addExtra: addExtraMock,
   buildRecipeList: buildRecipeListMock,
   setChecked: setCheckedMock,
-  setHaveIt: setHaveItMock,
   removeLine: removeLineMock,
   subscribeToList: subscribeToListMock,
 }))
@@ -87,13 +81,16 @@ vi.mock('../lib/offlineList', () => ({
   saveQueue: saveQueueMock,
 }))
 
+const dates = weekDates(weekStartKey(todayKey()))
+const [sunday, monday, tuesday, wednesday, thursday] = dates
+
 function makeItem(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     id: 'onion',
     name: 'Onion',
     aliases: [],
     category_id: 'produce',
-    usual_store_id: 'safeway',
+    usual_store_id: null,
     default_unit: 'each',
     is_staple: false,
     ...overrides,
@@ -107,15 +104,29 @@ function makeLine(overrides: Partial<Record<string, unknown>> = {}) {
     text: 'Onion',
     qty: 3,
     unit: 'each',
-    store_id: null,
     source: 'recipe',
-    from_recipe_ids: ['r1'],
+    recipe_id: 'r1',
+    plan_date: tuesday,
     have_it: false,
     added_by: null,
     checked_by: null,
     checked_at: null,
-    needed_on: null,
-    by_date: [],
+    ...overrides,
+  }
+}
+
+function makeEntry(overrides: Partial<Record<string, unknown>> = {}) {
+  return {
+    id: 'e1',
+    week_start: weekStartKey(todayKey()),
+    date: tuesday,
+    kind: 'recipe',
+    recipe_id: 'r1',
+    cook_id: null,
+    try_it: false,
+    backup_cook_id: null,
+    headcount: 4,
+    cooked_at: null,
     ...overrides,
   }
 }
@@ -123,22 +134,20 @@ function makeLine(overrides: Partial<Record<string, unknown>> = {}) {
 function setPage({
   lines = [makeLine()],
   items = [makeItem()],
+  entries = [makeEntry()],
   pantry = [],
 }: {
   lines?: ReturnType<typeof makeLine>[]
   items?: ReturnType<typeof makeItem>[]
+  entries?: ReturnType<typeof makeEntry>[]
   pantry?: { id: string; item_id: string; status: string; updated_by: string | null; updated_at: string }[]
 } = {}) {
   loadListPageMock.mockResolvedValue(lines)
   loadListMock.mockResolvedValue(lines)
   loadItemsMock.mockResolvedValue(items)
-  loadStoresMock.mockResolvedValue({
-    stores: [{ id: 'safeway', name: 'Safeway', sort_order: 1 }],
-    categories: [{ id: 'produce', name: 'Produce', color: '#2E7D4A', sort_order: 1 }],
-  })
-  loadAislesMock.mockResolvedValue([{ category_id: 'produce', sort_order: 1 }])
   loadMembersMock.mockResolvedValue([{ id: 'm1', display_name: 'Sam', color: '#1E6B47', role: 'cook', tries_cooking: false }])
   loadRecipesMock.mockResolvedValue([{ id: 'r1', title: 'Weeknight Tacos' }])
+  loadWeekMock.mockResolvedValue(entries)
   loadPantryMock.mockResolvedValue(pantry)
 }
 
@@ -153,10 +162,9 @@ function renderList() {
 beforeEach(() => {
   meMock.mockReset()
   loadItemsMock.mockReset()
-  loadStoresMock.mockReset()
-  loadAislesMock.mockReset()
   loadMembersMock.mockReset()
   loadRecipesMock.mockReset()
+  loadWeekMock.mockReset()
   loadPantryMock.mockReset()
   setPantryStatusMock.mockReset()
   loadListPageMock.mockReset()
@@ -164,7 +172,6 @@ beforeEach(() => {
   addExtraMock.mockReset()
   buildRecipeListMock.mockReset()
   setCheckedMock.mockReset()
-  setHaveItMock.mockReset()
   removeLineMock.mockReset()
   subscribeToListMock.mockReset()
   subscribeToListMock.mockReturnValue(() => {})
@@ -185,14 +192,33 @@ beforeEach(() => {
 })
 
 describe('ShoppingList', () => {
-  it('groups a line under its store and aisle, with its amount', async () => {
+  it('groups a recipe night under its own heading, with the amount on the right', async () => {
     setPage()
     renderList()
-    await waitFor(() => expect(screen.getByText('Safeway')).toBeInTheDocument())
-    expect(screen.getByText('Produce')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Weeknight Tacos')).toBeInTheDocument())
     expect(screen.getByText('Onion')).toBeInTheDocument()
     expect(screen.getByText('3 each')).toBeInTheDocument()
-    expect(screen.getByText('for Weeknight Tacos')).toBeInTheDocument()
+  })
+
+  it('shows a non-recipe night as a muted line, and an unplanned night linking to This Week', async () => {
+    setPage({
+      entries: [
+        makeEntry({ id: 'e1', date: tuesday, kind: 'recipe', recipe_id: 'r1' }),
+        makeEntry({ id: 'e2', date: monday, kind: 'eat_out', recipe_id: null }),
+        makeEntry({ id: 'e3', date: sunday, kind: 'leftovers', recipe_id: 'r1' }),
+        makeEntry({ id: 'e4', date: wednesday, kind: 'skip', recipe_id: null }),
+        makeEntry({ id: 'e5', date: thursday, kind: 'skip', recipe_id: null }),
+        // friday and Saturday are left with no entry at all, so only one day reads "Nothing
+        // planned" -- the thing this test is actually checking for.
+      ],
+    })
+    renderList()
+    await waitFor(() => expect(screen.getByText('Weeknight Tacos')).toBeInTheDocument())
+    expect(screen.getByText('Eating out')).toBeInTheDocument()
+    expect(screen.getByText('Leftovers: Weeknight Tacos')).toBeInTheDocument()
+    expect(screen.getAllByText('No dinner planned')).toHaveLength(2)
+    expect(screen.getAllByRole('link', { name: 'Nothing planned' })).toHaveLength(2)
+    expect(screen.getAllByRole('link', { name: 'Nothing planned' })[0]).toHaveAttribute('href', '/week')
   })
 
   it('shows the normal error card instead of crashing when the list fails to load', async () => {
@@ -203,7 +229,7 @@ describe('ShoppingList', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 
-  it('checking a line off saves it and strikes it through', async () => {
+  it('checking a line off saves it and dims it in place', async () => {
     const user = userEvent.setup()
     setPage()
     setCheckedMock.mockResolvedValue(makeLine({ checked_at: '2026-01-01T00:00:00Z', checked_by: 'm1' }))
@@ -213,13 +239,15 @@ describe('ShoppingList', () => {
     await user.click(screen.getByRole('button', { name: 'Check Onion' }))
 
     expect(setCheckedMock).toHaveBeenCalledWith('li1', true)
-    await waitFor(() => expect(screen.getByText('Onion')).toHaveClass('line-through'))
+    await waitFor(() => expect(screen.getByText('Onion')).toHaveClass('text-ink-2'))
   })
 
-  it('adding an extra saves it and shows it on the list', async () => {
+  it('adding an extra saves it and shows it under Extras', async () => {
     const user = userEvent.setup()
     setPage()
-    addExtraMock.mockResolvedValue(makeLine({ id: 'li2', item_id: null, text: 'Birthday candles', qty: null, unit: null, source: 'extra', from_recipe_ids: [] }))
+    addExtraMock.mockResolvedValue(
+      makeLine({ id: 'li2', item_id: null, text: 'Birthday candles', qty: null, unit: null, source: 'extra', recipe_id: null, plan_date: null }),
+    )
     renderList()
     await waitFor(() => expect(screen.getByText('Onion')).toBeInTheDocument())
 
@@ -230,84 +258,22 @@ describe('ShoppingList', () => {
       weekStartKey(todayKey()),
       expect.objectContaining({ text: 'Birthday candles', item_id: null }),
     )
-    await waitFor(() => expect(screen.getByText('Birthday candles')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Extras')).toBeInTheDocument())
+    expect(screen.getByText('Birthday candles')).toBeInTheDocument()
   })
 
-  it('Build list rebuilds the recipe lines for this week', async () => {
+  it('Build list rebuilds the recipe lines and keeps what was already covered', async () => {
     const user = userEvent.setup()
     setPage()
     buildRecipeListMock.mockResolvedValue([])
+    loadListMock.mockResolvedValue([makeLine({ checked_at: '2026-01-01T00:00:00Z', checked_by: 'm1' })])
     renderList()
     await waitFor(() => expect(screen.getByText('Onion')).toBeInTheDocument())
 
     await user.click(screen.getByRole('button', { name: 'Build list' }))
 
     await waitFor(() => expect(buildRecipeListMock).toHaveBeenCalledWith(weekStartKey(todayKey())))
-    expect(loadListMock).toHaveBeenCalled()
-  })
-
-  it('have it already saves without checking the line off', async () => {
-    const user = userEvent.setup()
-    setPage()
-    setHaveItMock.mockResolvedValue(makeLine({ have_it: true }))
-    renderList()
-    await waitFor(() => expect(screen.getByText('Onion')).toBeInTheDocument())
-
-    await user.click(screen.getByRole('button', { name: 'Have it already' }))
-
-    expect(setHaveItMock).toHaveBeenCalledWith('li1', true)
-    expect(setCheckedMock).not.toHaveBeenCalled()
-  })
-
-  it('shop mode shows only what is left to buy, and can be closed', async () => {
-    const user = userEvent.setup()
-    setPage({
-      lines: [makeLine({ id: 'li1', text: 'Onion' }), makeLine({ id: 'li2', text: 'Carrots', checked_at: '2026-01-01T00:00:00Z' })],
-    })
-    renderList()
-    await waitFor(() => expect(screen.getByText('Safeway')).toBeInTheDocument())
-
-    await user.click(screen.getByRole('button', { name: 'Shop' }))
-
-    expect(screen.getByText('Onion')).toBeInTheDocument()
-    expect(screen.queryByText('Carrots')).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Done shopping' }))
-    expect(screen.getByText('Build list')).toBeInTheDocument()
-  })
-
-  it('checking a line off while offline queues it and shows the banner', async () => {
-    const user = userEvent.setup()
-    Object.defineProperty(navigator, 'onLine', { value: false, writable: true, configurable: true })
-    setPage()
-    renderList()
-    await waitFor(() => expect(screen.getByText('Onion')).toBeInTheDocument())
-    expect(screen.getByText(/Offline\./)).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Check Onion' }))
-
-    expect(setCheckedMock).not.toHaveBeenCalled()
-    await waitFor(() => expect(saveQueueMock).toHaveBeenCalledWith([{ id: 'li1', checked: true }]))
-    await waitFor(() => expect(screen.getByText('Onion')).toHaveClass('line-through'))
-    expect(screen.getByText(/1 check-off will sync/)).toBeInTheDocument()
-  })
-
-  it('going back online replays the queue in order, then reloads the list', async () => {
-    Object.defineProperty(navigator, 'onLine', { value: false, writable: true, configurable: true })
-    setPage()
-    loadQueueMock.mockResolvedValue([{ id: 'li1', checked: true }])
-    renderList()
-    await waitFor(() => expect(screen.getByText(/1 check-off will sync/)).toBeInTheDocument())
-
-    setCheckedMock.mockResolvedValue(makeLine({ checked_at: '2026-01-01T00:00:00Z' }))
-    Object.defineProperty(navigator, 'onLine', { value: true, writable: true, configurable: true })
-    act(() => {
-      window.dispatchEvent(new Event('online'))
-    })
-
-    await waitFor(() => expect(setCheckedMock).toHaveBeenCalledWith('li1', true))
-    await waitFor(() => expect(saveQueueMock).toHaveBeenCalledWith([]))
-    expect(loadListMock).toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByText('Onion')).toHaveClass('text-ink-2'))
   })
 
   it('building the list first checks staples still marked Have', async () => {
@@ -337,96 +303,49 @@ describe('ShoppingList', () => {
     await waitFor(() => expect(buildRecipeListMock).toHaveBeenCalledWith(weekStartKey(todayKey())))
   })
 
-  it('shows a day chip per recipe night, with a tag on the line, and narrows what is shown to that day', async () => {
+  it('checking a line off while offline queues it and shows the banner', async () => {
     const user = userEvent.setup()
-    const dates = weekDates(weekStartKey(todayKey()))
-    const monday = dates[1]
-    const wednesday = dates[3]
-    setPage({
-      lines: [
-        makeLine({ id: 'li1', text: 'Onion', qty: 3, unit: 'each', needed_on: monday, by_date: [{ date: monday, qty: 3, unit: 'each' }] }),
-        makeLine({
-          id: 'li2',
-          item_id: 'carrot',
-          text: 'Carrots',
-          qty: 2,
-          unit: 'each',
-          needed_on: wednesday,
-          by_date: [{ date: wednesday, qty: 2, unit: 'each' }],
-        }),
-        makeLine({ id: 'li3', item_id: null, text: 'Milk', qty: null, unit: 'gallon', source: 'staple', from_recipe_ids: [] }),
-      ],
-    })
+    Object.defineProperty(navigator, 'onLine', { value: false, writable: true, configurable: true })
+    setPage()
     renderList()
     await waitFor(() => expect(screen.getByText('Onion')).toBeInTheDocument())
-    expect(screen.getByText('for Mon')).toBeInTheDocument()
+    expect(screen.getByText(/Offline\./)).toBeInTheDocument()
 
-    const monLabel = `Mon ${fromDateKey(monday).getDate()}`
-    const wedLabel = `Wed ${fromDateKey(wednesday).getDate()}`
-    expect(screen.getByRole('button', { name: monLabel })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: wedLabel })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Check Onion' }))
 
-    await user.click(screen.getByRole('button', { name: monLabel }))
-
-    expect(screen.getByText('Onion')).toBeInTheDocument()
-    expect(screen.queryByText('Carrots')).not.toBeInTheDocument()
-    expect(screen.getByText('Milk')).toBeInTheDocument()
+    expect(setCheckedMock).not.toHaveBeenCalled()
+    await waitFor(() => expect(saveQueueMock).toHaveBeenCalledWith([{ id: 'li1', checked: true }]))
+    await waitFor(() => expect(screen.getByText('Onion')).toHaveClass('text-ink-2'))
+    expect(screen.getByText(/1 check-off will sync/)).toBeInTheDocument()
   })
 
-  it('sums a multi-night line down to just the nights on or before the selected day', async () => {
-    const user = userEvent.setup()
-    const dates = weekDates(weekStartKey(todayKey()))
-    const sunday = dates[0]
-    const tuesday = dates[2]
-    setPage({
-      lines: [
-        makeLine({
-          id: 'li1',
-          text: 'Onion',
-          qty: 3,
-          unit: 'each',
-          needed_on: sunday,
-          by_date: [
-            { date: sunday, qty: 1, unit: 'each' },
-            { date: tuesday, qty: 2, unit: 'each' },
-          ],
-        }),
-      ],
-    })
+  it('going back online replays the queue in order, then reloads the list', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, writable: true, configurable: true })
+    setPage()
+    loadQueueMock.mockResolvedValue([{ id: 'li1', checked: true }])
     renderList()
-    await waitFor(() => expect(screen.getByText('Onion')).toBeInTheDocument())
-    expect(screen.getByText('3 each')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText(/1 check-off will sync/)).toBeInTheDocument())
 
-    await user.click(screen.getByRole('button', { name: `Sun ${fromDateKey(sunday).getDate()}` }))
+    setCheckedMock.mockResolvedValue(makeLine({ checked_at: '2026-01-01T00:00:00Z' }))
+    Object.defineProperty(navigator, 'onLine', { value: true, writable: true, configurable: true })
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
 
-    expect(screen.getByText('1 each')).toBeInTheDocument()
-    expect(screen.queryByText('3 each')).not.toBeInTheDocument()
+    await waitFor(() => expect(setCheckedMock).toHaveBeenCalledWith('li1', true))
+    await waitFor(() => expect(saveQueueMock).toHaveBeenCalledWith([]))
+    expect(loadListMock).toHaveBeenCalled()
   })
 
-  it('puts today right after Whole week when today has a recipe line', async () => {
-    const dates = weekDates(weekStartKey(todayKey()))
-    const today = todayKey()
-    const other = dates.find((d) => d !== today) ?? dates[0]
-    setPage({
-      lines: [
-        makeLine({ id: 'li1', text: 'Onion', needed_on: other, by_date: [{ date: other, qty: 3, unit: 'each' }] }),
-        makeLine({
-          id: 'li2',
-          item_id: 'carrot',
-          text: 'Carrots',
-          needed_on: today,
-          by_date: [{ date: today, qty: 1, unit: 'each' }],
-        }),
-      ],
-    })
+  it('shifts the week when the arrows are tapped', async () => {
+    const user = userEvent.setup()
+    setPage()
     renderList()
     await waitFor(() => expect(screen.getByText('Onion')).toBeInTheDocument())
+    const before = loadWeekMock.mock.calls.length
 
-    const chipGroup = screen.getByRole('group', { name: "Show what's needed through" })
-    const labels = within(chipGroup)
-      .getAllByRole('button')
-      .map((b) => b.textContent)
-    expect(labels[0]).toBe('Whole week')
-    expect(labels[1]).toContain(String(fromDateKey(today).getDate()))
+    await user.click(screen.getByRole('button', { name: 'Next week' }))
+
+    await waitFor(() => expect(loadWeekMock.mock.calls.length).toBeGreaterThan(before))
   })
 })

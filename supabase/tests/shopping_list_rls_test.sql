@@ -24,6 +24,10 @@ insert into items(household_id,name,category_id)
 select set_config('test.other_item',id::text,true) from items
  where household_id = 'bbbbbbbb-0000-0000-0000-000000000002';
 
+insert into recipes(household_id,title) values ('aaaaaaaa-0000-0000-0000-000000000001','Tacos');
+select set_config('test.tacos',id::text,true) from recipes
+ where household_id = 'aaaaaaaa-0000-0000-0000-000000000001' and title = 'Tacos';
+
 -- a pre-existing House B row, inserted directly (bypassing RLS) so the isolation checks below
 -- have something real to miss.
 insert into list_items(household_id,week_start,text,source) values
@@ -87,10 +91,11 @@ begin
     raise exception 'ensure_staples duplicated the staple line';
   end if;
 
-  -- rebuild_recipe_list: replaces recipe lines in one shot, leaves the staple line alone
+  -- rebuild_recipe_list: replaces recipe lines in one shot, one row per night per
+  -- ingredient, leaves the staple line alone
   perform rebuild_recipe_list('2026-12-13', jsonb_build_array(jsonb_build_object(
     'item_id', current_setting('test.milk')::uuid, 'text', 'Milk', 'qty', 2, 'unit', 'gallon',
-    'from_recipe_ids', jsonb_build_array())));
+    'recipe_id', current_setting('test.tacos'), 'plan_date', '2026-12-15')));
   if (select count(*) from list_items where source = 'recipe' and item_id = current_setting('test.milk')::uuid) <> 1 then
     raise exception 'rebuild_recipe_list did not insert the recipe line';
   end if;
@@ -98,21 +103,32 @@ begin
     raise exception 'rebuild_recipe_list touched the staple line';
   end if;
 
-  -- list-by-date: needed_on is the earliest night in by_date, and by_date itself is written
-  -- as given -- one entry per night, not recomputed here.
+  -- checking the line off, then rebuilding again with the same plan_date/recipe_id/item_id,
+  -- carries the check-off forward instead of resetting it
+  update list_items set checked_at = now()
+    where source = 'recipe' and item_id = current_setting('test.milk')::uuid;
   perform rebuild_recipe_list('2026-12-13', jsonb_build_array(jsonb_build_object(
     'item_id', current_setting('test.milk')::uuid, 'text', 'Milk', 'qty', 3, 'unit', 'gallon',
-    'from_recipe_ids', jsonb_build_array(),
-    'by_date', jsonb_build_array(
-      jsonb_build_object('date', '2026-12-16', 'qty', 2, 'unit', 'gallon'),
-      jsonb_build_object('date', '2026-12-14', 'qty', 1, 'unit', 'gallon')))));
-  if (select needed_on from list_items where source = 'recipe' and item_id = current_setting('test.milk')::uuid) <> '2026-12-14' then
-    raise exception 'needed_on was not the earliest night in by_date';
+    'recipe_id', current_setting('test.tacos'), 'plan_date', '2026-12-15')));
+  if (select checked_at from list_items where source = 'recipe' and item_id = current_setting('test.milk')::uuid) is null then
+    raise exception 'rebuild_recipe_list did not carry the check-off forward';
   end if;
-  if (select by_date from list_items where source = 'recipe' and item_id = current_setting('test.milk')::uuid) <>
-    jsonb_build_array(jsonb_build_object('date', '2026-12-16', 'qty', 2, 'unit', 'gallon'),
-      jsonb_build_object('date', '2026-12-14', 'qty', 1, 'unit', 'gallon')) then
-    raise exception 'by_date was not written as given';
+  if (select qty from list_items where source = 'recipe' and item_id = current_setting('test.milk')::uuid) <> 3 then
+    raise exception 'rebuild_recipe_list did not update the amount';
+  end if;
+
+  -- a different night for the same item starts its own, uncovered line rather than merging
+  perform rebuild_recipe_list('2026-12-13', jsonb_build_array(
+    jsonb_build_object('item_id', current_setting('test.milk')::uuid, 'text', 'Milk', 'qty', 3, 'unit', 'gallon',
+      'recipe_id', current_setting('test.tacos'), 'plan_date', '2026-12-15'),
+    jsonb_build_object('item_id', current_setting('test.milk')::uuid, 'text', 'Milk', 'qty', 1, 'unit', 'gallon',
+      'recipe_id', current_setting('test.tacos'), 'plan_date', '2026-12-17')));
+  if (select count(*) from list_items where source = 'recipe' and item_id = current_setting('test.milk')::uuid) <> 2 then
+    raise exception 'rebuild_recipe_list merged two nights into one line';
+  end if;
+  if (select checked_at from list_items
+      where source = 'recipe' and item_id = current_setting('test.milk')::uuid and plan_date = '2026-12-17') is not null then
+    raise exception 'a new night''s line started already checked off';
   end if;
 
   perform rebuild_recipe_list('2026-12-13', '[]'::jsonb);

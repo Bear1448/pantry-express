@@ -163,6 +163,23 @@ it once -- it adds `needed_on` and `by_date` to `list_items` and recreates `rebu
 `supabase/tests/shopping_list_rls_test.sql` again in the SQL Editor; check that it finishes
 without errors.
 
+**Superseded by "List by night" below before this was ever applied** -- run that migration
+instead; its own column additions replace `needed_on`/`by_date` entirely, so there's no need to
+apply this one first.
+
+## List by night
+
+**Run this one instead of "List by date" above** -- paste
+`supabase/migrations/20261224000000_list_by_night.sql` into the Supabase SQL Editor and run it
+once. It adds `list_items.plan_date` and `.recipe_id` (one row per night per ingredient, no more
+merging across nights or recipes), drops `needed_on`, `by_date` and `from_recipe_ids` (all dead
+now), narrows the unique index that used to dedupe a recipe line by item down to staples and
+low-stock lines only (a recipe line can now legitimately repeat the same item on more than one
+night), and recreates `ensure_staples()`, `add_low_to_list()` and `rebuild_recipe_list()` to match
+-- the last one now also carries over a line's checked-off/have-it state across a rebuild. Run all
+of `supabase/tests/shopping_list_rls_test.sql` again in the SQL Editor; check that it finishes
+without errors.
+
 ## Add the family
 
 Once the households migration is applied:
