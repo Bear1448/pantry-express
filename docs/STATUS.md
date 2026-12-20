@@ -19,6 +19,41 @@ review, step 09 (this step's) review, then the actual launch (`docs/RUNBOOK.md` 
 | 08 | Free helpers: suggestions and copy-paste AI | Built, pending review, migration applied |
 | 09 | Launch and two-week trial | Built locally, pending review, deploy and the trial itself |
 
+## Bulk recipe seeding
+
+Jake can now add the family's usual recipes in bulk, from one file, without going through the
+link importer or typing each one in by hand.
+
+- `supabase/seed/recipes.json`: an array of recipes (title, servings, difficulty,
+  makes_leftovers, tags, ingredients, steps, and optionally total_minutes, notes, source_url).
+  Starts with two made-up examples; Jake's real list goes here later. No family names or anything
+  personal -- recipe content only.
+- New migration `supabase/migrations/20261222000000_seed_recipe.sql` adds `seed_recipe()`: a
+  service-role-only function that writes a recipe and its ingredient lines in one transaction. It
+  can't reuse `save_recipe()` -- that derives the household and the author from a signed-in
+  session (`my_household_id()`, `auth.uid()`), and the seed script has no session at all. Checked
+  that `guard_recipe_author` (step 03's migration) is fine with that: with `auth.uid()` null and
+  `created_by` left unset, neither of its branches fires, so it leaves `created_by` null rather
+  than raising -- no change needed there. New `supabase/tests/seed_recipe_test.sql` checks both:
+  `authenticated` gets permission denied, and `service_role` gets one recipe, its lines, and a
+  null `created_by`, atomically. **Not yet applied or run against the live database.**
+- New `scripts/seed-recipes.mjs` (`npx tsx --env-file=.env.local scripts/seed-recipes.mjs`, not
+  plain `node` -- it reuses `src/lib/ingredientLine.ts` and `src/lib/findItem.ts`, which import
+  each other without file extensions the way the rest of `src/` does, and plain Node's loader
+  can't resolve that): validates the whole file with zod first and writes nothing if any recipe
+  is bad, skips a title already in the household (case-insensitive, so it's safe to rerun),
+  parses and matches each ingredient line the same way the recipe form does
+  (`src/lib/recipeLines.ts`'s `parseBulkLines`, never creating a new item), and prints how many
+  were added, how many were skipped, and any unmatched ingredient lines grouped by recipe.
+- New `src/lib/seedRecipes.ts` (and its tests): the zod schema for one recipe (strict -- this is
+  Jake's own curated file, not a pasted AI answer, so a bad field fails loudly instead of being
+  coerced to a default, unlike `recipeDraftSchema`), the case-insensitive duplicate-title skip,
+  and the ingredient-line/item-matching wrapper.
+- `package.json`: added `tsx` as a dev dependency so `npx tsx` runs from `node_modules` instead of
+  fetching it fresh each time.
+- `docs/RUNBOOK.md` gets a new "Add recipes in bulk" section.
+- Not deployed, no live changes. Jake runs the migration, its test, and the script himself.
+
 ## Production fix: recipe link import, take two
 
 Link import still failed on almost every real site even with last time's fallback: Vercel's

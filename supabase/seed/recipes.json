@@ -1,0 +1,35 @@
+[
+  {
+    "title": "Weeknight Tacos",
+    "servings": 6,
+    "difficulty": "easy",
+    "makes_leftovers": false,
+    "total_minutes": 30,
+    "tags": ["mexican", "quick"],
+    "ingredients": ["1 lb ground beef", "1 packet taco seasoning", "12 corn tortillas"],
+    "steps": ["Brown the beef.", "Stir in seasoning and 2/3 cup water.", "Serve in tortillas."],
+    "notes": null,
+    "source_url": null
+  },
+  {
+    "title": "Sheet Pan Chicken and Vegetables",
+    "servings": 4,
+    "difficulty": "easy",
+    "makes_leftovers": true,
+    "tags": ["chicken", "sheet pan"],
+    "ingredients": [
+      "1 1/2 lbs boneless chicken thighs",
+      "1 lb baby potatoes, halved",
+      "2 cups broccoli florets",
+      "2 tbsp olive oil",
+      "1 tsp garlic powder",
+      "1/2 tsp salt"
+    ],
+    "steps": [
+      "Heat oven to 425F.",
+      "Toss chicken and vegetables with oil and seasonings on a sheet pan.",
+      "Roast 25-30 minutes, until the chicken is cooked through."
+    ],
+    "notes": "Good with a squeeze of lemon."
+  }
+]

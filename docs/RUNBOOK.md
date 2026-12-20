@@ -125,6 +125,36 @@ node --env-file=.env.local scripts/members.mjs hide-card plan_entry "<YYYY-MM-DD
 It looks up the row, clears any earlier find and use, and prints only "Hidden." -- the name you
 type is never stored anywhere in the repo, only in the live database.
 
+## Add recipes in bulk
+
+Paste `supabase/migrations/20261222000000_seed_recipe.sql` into the Supabase SQL Editor and run it
+once -- it adds `seed_recipe()`, a service-role-only function this script uses so it can write a
+recipe and its ingredient lines in one transaction without a signed-in session. Run all of
+`supabase/tests/seed_recipe_test.sql` in the SQL Editor; check that it finishes without errors.
+
+Then add the family's usual recipes from
+`supabase/seed/recipes.json` (an array of recipes -- title, servings, difficulty, makes_leftovers,
+tags, ingredients, steps, and optionally total_minutes, notes and source_url; see the two made-up
+ones already there) in one go, instead of typing each one into the Add recipe screen:
+
+```powershell
+npx tsx --env-file=.env.local scripts/seed-recipes.mjs
+```
+
+It needs `npx tsx`, not plain `node`, because it reuses `src/lib/ingredientLine.ts` and
+`src/lib/findItem.ts` to parse and match ingredient lines the same way the recipe form does, and
+those import each other without file extensions the way the rest of `src/` does, which plain
+Node's loader can't resolve.
+
+- Checks the whole file with zod before writing anything; if one recipe is bad it prints which
+  one and why, and nothing is added.
+- Skips a title already in the household, case-insensitive, so it's safe to rerun after adding
+  more recipes to the file.
+- Never creates a new grocery item -- an ingredient line that doesn't match one by name, alias or
+  plural is still saved (with its `raw_text`, same as a pasted line the form can't place), and
+  printed at the end so you can add it in Settings > Items or fix the match by hand.
+- Prints how many were added and how many were skipped.
+
 ## Add the family
 
 Once the households migration is applied:
