@@ -19,9 +19,9 @@
 alter table list_items
   add column plan_date date,
   add column recipe_id uuid,
-  drop column needed_on,
-  drop column by_date,
-  drop column from_recipe_ids,
+  drop column if exists needed_on,
+  drop column if exists by_date,
+  drop column if exists from_recipe_ids,
   add foreign key (household_id, recipe_id) references recipes (household_id, id);
 
 -- Recipe lines no longer merge, so the same item can need its own line on more than one
